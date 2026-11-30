@@ -61,7 +61,7 @@ chok.analysis.parallelism=5
 chok.python-collector.base-dir=python-collector
 
 # chok.collector.* - price collection settings
-chok.collector.timeout-seconds=120
+chok.collector.timeout-seconds=300
 
 # chok.scheduler.* - automatic collection + analysis, twice a day by default (08:30, 18:30)
 chok.scheduler.enabled=true

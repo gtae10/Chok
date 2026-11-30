@@ -4,7 +4,10 @@ import com.project.Chok.domain.Recommendation;
 import com.project.Chok.service.TagService;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
 
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.Collections;
@@ -59,6 +62,40 @@ class TagServiceTest {
         assertThat(tags.get("UP")).containsExactly(TagService.BREAKOUT_52W);
         assertThat(tags.get("BELOW")).isEmpty();
         assertThat(tags.get("NONE")).isEmpty();
+    }
+
+    private static Recommendation dart(String ticker, LocalDate filed, LocalDate recDate, LocalDate checked) {
+        Recommendation r = rec(ticker, null, null, null, null);
+        r.setRecDate(recDate);
+        r.setDartCheckedDt(checked);
+        r.setDartBuybackDt(filed);
+        r.setDartDilutionDt(filed);
+        return r;
+    }
+
+    @Test
+    @DisplayName("DART 공시 태그는 접수일 다음 거래일부터 20거래일, 그날 조회에 성공한 종목만")
+    void tagsDartDisclosureWindow() {
+        LocalDate filed = LocalDate.of(2026, 11, 2);
+        LocalDate d1 = TagService.addTradingDays(filed, 1);
+        LocalDate d20 = TagService.addTradingDays(filed, 20);
+        LocalDate d21 = TagService.addTradingDays(filed, 21);
+        Map<String, List<String>> tags = TagService.compute(List.of(
+                dart("D1", filed, d1, d1),
+                dart("D20", filed, d20, d20),
+                dart("SAME", filed, filed, filed),          // 접수일 당일은 아직 안 붙음
+                dart("D21", filed, d21, d21),
+                dart("UNCHECKED", filed, d1, filed),        // 오늘 조회 실패 = 미확인 -> 판정 안 함
+                dart("NONE", null, d1, d1),
+                // 금요일(11/13) 접수 -> 토요일(11/14) 분석: 날짜는 다음 날이지만 거래일로는 0일째라 안 붙음
+                dart("SAT", LocalDate.of(2026, 11, 13), LocalDate.of(2026, 11, 14), LocalDate.of(2026, 11, 14))));
+        assertThat(tags.get("D1")).containsExactly(TagService.DART_BUYBACK, TagService.DART_DILUTION);
+        assertThat(tags.get("D20")).containsExactly(TagService.DART_BUYBACK, TagService.DART_DILUTION);
+        assertThat(tags.get("SAME")).isEmpty();
+        assertThat(tags.get("D21")).isEmpty();
+        assertThat(tags.get("UNCHECKED")).isEmpty();
+        assertThat(tags.get("NONE")).isEmpty();
+        assertThat(tags.get("SAT")).isEmpty();
     }
 
     @Test
@@ -123,5 +160,26 @@ class TagServiceTest {
                 .isEqualTo(LocalDate.of(2026, 11, 16));
         assertThat(TagService.addTradingDays(LocalDate.of(2026, 12, 24), 1)) // 12/25 휴장 건너뜀
                 .isEqualTo(LocalDate.of(2026, 12, 28));
+    }
+
+    @Test
+    @DisplayName("성과 결과 파일: live·ksTrendLive를 그대로 싣고, 없거나 깨지면 셋 다 null")
+    @SuppressWarnings("unchecked")
+    void evaluationReadsResultFileOrNulls(@TempDir Path dir) throws Exception {
+        Path ok = dir.resolve("ok.json");
+        Files.writeString(ok, "{\"backtest\":{},\"liveAt\":\"2026-11-12T21:40:05+09:00\",\"live\":{\"20\":{\"BREAKOUT_52W\":{\"windows\":3,\"verdict\":\"창 부족\"}}},"
+                + "\"ksTrendLive\":{\"start\":\"2026-11-11\",\"horizons\":{\"20\":{\"windows\":0,\"verdict\":\"판정 불가\"}}}}");
+        Map<String, Object> e = TagService.evaluation(ok.toFile());
+        assertThat(((Map<String, Map<String, Map<String, Object>>>) e.get("liveEvaluation")).get("20").get("BREAKOUT_52W"))
+                .containsEntry("windows", 3).containsEntry("verdict", "창 부족");
+        assertThat((Map<String, Object>) e.get("ksTrendLive")).containsEntry("start", "2026-11-11");
+        assertThat(e.get("evaluatedAt")).isEqualTo("2026-11-12T21:40:05+09:00");
+
+        Path broken = dir.resolve("broken.json");
+        Files.writeString(broken, "{not json");
+        for (Path p : List.of(broken, dir.resolve("missing.json"))) {
+            assertThat(TagService.evaluation(p.toFile())).containsOnlyKeys("evaluatedAt", "liveEvaluation", "ksTrendLive")
+                    .allSatisfy((k, v) -> assertThat(v).isNull());
+        }
     }
 }

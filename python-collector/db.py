@@ -66,6 +66,16 @@ def upsert_stock(ticker, name, market, market_cap, base_date):
         )
         cur.close()
 
+def last_top_n_stocks(n):
+    """시총이 저장된 종목 중 상위 n개 (직전 정상 수집 결과). 시총 0인 행은 장중 목록에서 잘못 들어온 것."""
+    with get_conn() as conn:
+        cur = conn.cursor(dictionary=True)
+        cur.execute("SELECT ticker, name, market, market_cap FROM stocks "
+                    "WHERE market_cap > 0 ORDER BY market_cap DESC LIMIT %s", (n,))
+        rows = cur.fetchall()
+        cur.close()
+    return rows
+
 @retry_on_deadlock
 def upsert_market_indicator_rows(rows):
     if not rows:
@@ -136,6 +146,16 @@ def update_issuance_rows(values):
         cur = conn.cursor()
         cur.executemany("UPDATE stocks SET issuance_252=%s WHERE ticker=%s",
                         [(v, t) for t, v in values.items()])
+        cur.close()
+
+@retry_on_deadlock
+def update_dart_rows(rows):
+    """rows: [(dart_buyback_dt, dart_dilution_dt, dart_checked_dt, ticker)]. 조회에 실패한 종목은 rows에 없어 이전 값을 유지한다."""
+    if not rows:
+        return
+    with get_conn() as conn:
+        cur = conn.cursor()
+        cur.executemany("UPDATE stocks SET dart_buyback_dt=%s, dart_dilution_dt=%s, dart_checked_dt=%s WHERE ticker=%s", rows)
         cur.close()
 
 def _test_retry_on_deadlock():
