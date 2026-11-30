@@ -8,7 +8,7 @@ import FinanceDataReader as fdr
 import numpy as np
 import pandas as pd
 import config
-from db import upsert_stock, insert_price_rows, upsert_market_indicator_rows, update_issuance_rows, update_dart_rows, upsert_short_rows, max_short_trade_date
+from db import upsert_stock, last_top_n_stocks, insert_price_rows, upsert_market_indicator_rows, update_issuance_rows, update_dart_rows, upsert_short_rows, max_short_trade_date
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s [%(levelname)s] %(message)s")
 logger = logging.getLogger(__name__)
@@ -44,6 +44,10 @@ def get_top_n_stocks(n=None):
 
     all_stocks.sort(key=lambda x: x["market_cap"], reverse=True)
     top_stocks = all_stocks[:n]
+    if sum(1 for s in top_stocks if s["market_cap"] > 0) < n:
+        # 장중엔 StockListing 시총이 0으로 와서 정렬이 목록 순서가 된다(2026-11-24~30 낮 실행이 엉뚱한 100종목)
+        logger.warning("종목 목록 시가총액이 비어 있음 - DB에 저장된 직전 시총 상위 종목을 그대로 쓴다")
+        top_stocks = last_top_n_stocks(n)
 
     for s in top_stocks:
         upsert_stock(s["ticker"], s["name"], s["market"], s["market_cap"], today)

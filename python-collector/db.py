@@ -66,6 +66,16 @@ def upsert_stock(ticker, name, market, market_cap, base_date):
         )
         cur.close()
 
+def last_top_n_stocks(n):
+    """시총이 저장된 종목 중 상위 n개 (직전 정상 수집 결과). 시총 0인 행은 장중 목록에서 잘못 들어온 것."""
+    with get_conn() as conn:
+        cur = conn.cursor(dictionary=True)
+        cur.execute("SELECT ticker, name, market, market_cap FROM stocks "
+                    "WHERE market_cap > 0 ORDER BY market_cap DESC LIMIT %s", (n,))
+        rows = cur.fetchall()
+        cur.close()
+    return rows
+
 @retry_on_deadlock
 def upsert_market_indicator_rows(rows):
     if not rows:

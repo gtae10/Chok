@@ -45,4 +45,11 @@ if __name__ == "__main__":
     assert confirmed_until(at(16)) == pd.Timestamp("2026-10-01")          # 마감 뒤: 9/30 포함
     utc_noon = datetime.datetime(2026, 9, 30, 3, 0, tzinfo=datetime.timezone.utc)  # = KST 12:00
     assert confirmed_until(utc_noon.astimezone(KST)) == pd.Timestamp("2026-09-30")
+
+    # 장중 StockListing 시총이 0이면 목록 순서 대신 DB의 직전 시총 상위를 쓴다 (DB 쓰기는 가짜로 막음)
+    import collect
+    collect.fdr.StockListing = lambda m: pd.DataFrame({"Code": ["000120", "001040"], "Name": ["a", "b"], "Marcap": [0, 0]})
+    collect.last_top_n_stocks = lambda n: [{"ticker": "005930", "name": "삼성전자", "market": "KOSPI", "market_cap": 1}]
+    collect.upsert_stock = lambda *a: None
+    assert [s["ticker"] for s in collect.get_top_n_stocks(2)] == ["005930"]
     print("collect self-check passed")
