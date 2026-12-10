@@ -12,11 +12,16 @@ evaluate_tags.py — 태그별 시장 대비 성과 집계 (C1). 태그 정의·
 판정은 겹치지 않는 창(h영업일 간격으로 뽑은 날짜)으로만 센다 - 매일의 관측은 h일씩 겹쳐서
 따로 세면 표본 수가 부풀려진다. 모든 날짜 평균(allDatesMean)은 참고로만 같이 적는다.
 
-실행: python evaluate_tags.py            (backtest + live)
-      python evaluate_tags.py --live-only
+  ksTrendLive : KS_TREND 실전 판정(PROJECT_PLAN D17 사전 등록) - market_indicators의 KS11 확정 종가.
+
+실행: python evaluate_tags.py            (backtest + live + ksTrendLive)
+      python evaluate_tags.py --live-only (기존 결과 파일의 backtest는 그대로 두고 live·ksTrendLive만 갈아끼운다)
+실패한 집계(DB 없음 등)는 기존 파일의 값을 지우지 않는다.
 결과: model/tag_evaluation_result.json
 """
 import argparse
+import datetime
+import glob
 import json
 import logging
 import os
@@ -37,6 +42,7 @@ RESULT_PATH = os.path.join("model", "tag_evaluation_result.json")
 EXPECTED_SIGN = {  # 사전 가설 - 반대 방향으로 나오면 크기와 무관하게 불통과
     "MOMENTUM_TOP20": +1, "LOW_VOL20": +1, "ISSUANCE_UP": -1,
     "BUYBACK": +1, "NEWS_POS": +1, "NEWS_NEG": -1, "BREAKOUT_52W": +1,
+    "DART_BUYBACK": +1, "DART_DILUTION": -1,  # 2026-11-12 추가 (PROJECT_PLAN D21)
 }
 MIN_WINDOWS = 6               # 겹치지 않는 창 최소 개수
 MIN_SAME_SIGN_SHARE = 0.7     # 가설 방향과 같은 부호인 창 비율
@@ -45,6 +51,7 @@ MIN_ABS_EXCESS = {5: 0.005, 20: 0.01, 50: 0.02}  # 창 평균 초과수익 크�
 # ── 태그 규칙: TagService.compute(Java)와 같은 규칙. 한쪽을 바꾸면 TagService.VERSION과 함께 둘 다 ──
 TOP_SHARE = 0.2
 ISSUANCE_THRESHOLD = 0.02
+DART_WINDOW_DAYS = 20  # 접수일 다음 거래일 = 1일째 ~ 20일째
 
 
 def top_share_mask(values: pd.Series, share: float) -> pd.Series:
@@ -58,13 +65,16 @@ def top_share_mask(values: pd.Series, share: float) -> pd.Series:
 
 
 def tags_for_day(day: pd.DataFrame) -> pd.DataFrame:
-    """day: 한 날짜의 유니버스 (ticker, momentum12m, vol60, issuance252, gap52) -> (ticker, tag) 행."""
+    """day: 한 날짜의 유니버스 (ticker, momentum12m, vol60, issuance252, gap52, dart_buyback_days,
+    dart_dilution_days = 최근 공시 접수일 이후 거래일 수, 없으면 NaN) -> (ticker, tag) 행."""
     masks = {
         "MOMENTUM_TOP20": top_share_mask(day["momentum12m"], TOP_SHARE),
         "LOW_VOL20": top_share_mask(-day["vol60"], TOP_SHARE),
         "ISSUANCE_UP": day["issuance252"] >= ISSUANCE_THRESHOLD,
         "BUYBACK": day["issuance252"] <= -ISSUANCE_THRESHOLD,
         "BREAKOUT_52W": day["gap52"] >= 0,
+        "DART_BUYBACK": day["dart_buyback_days"].between(1, DART_WINDOW_DAYS),
+        "DART_DILUTION": day["dart_dilution_days"].between(1, DART_WINDOW_DAYS),
     }
     return pd.concat([pd.DataFrame({"ticker": day.loc[m.fillna(False), "ticker"], "tag": tag})
                       for tag, m in masks.items()], ignore_index=True)
@@ -119,6 +129,33 @@ def summarize(tag_rows: pd.DataFrame, excess: pd.DataFrame, trading_days: pd.Ind
     return out
 
 
+def add_dart_days(day_df: pd.DataFrame, dates: pd.Index):
+    """종목·날짜별 '묶음의 가장 최근 공시 접수일 이후 거래일 수' 열 (TagService.tradingDaysBetween과 같은 셈).
+    experiment_dart_events가 남긴 data/dart/list_*.json 캐시만 쓴다 (API 호출 0회).
+    ponytail: 캐시는 2026-11-07 수집분까지라 그 뒤 날짜와 캐시 없는 종목은 '사건 없음'으로 잡힌다 -
+    백테스트 최근 구간을 늘리려면 캐시를 다시 받아야 한다."""
+    from collect import tag_event
+    from experiment_dart_events import CACHE_DIR
+    first = {}  # (ticker, 묶음) -> 접수일 다음 거래일의 위치들
+    for path in glob.glob(os.path.join(CACHE_DIR, "list_*.json")):
+        ticker = os.path.basename(path)[len("list_"):-len(".json")]
+        with open(path, encoding="utf-8") as f:
+            for row in json.load(f):
+                b = tag_event(row["report_nm"])
+                if b:
+                    first.setdefault((ticker, b), []).append(dates.searchsorted(pd.Timestamp(row["rcept_dt"]), "right"))
+    p = dates.get_indexer(day_df["trade_date"])
+    for b in ("buyback", "dilution"):
+        out = np.full(len(day_df), np.nan)
+        for t, idx in day_df.groupby("ticker").indices.items():
+            ev = np.sort(first.get((t, b), []))
+            if len(ev):
+                k = np.searchsorted(ev, p[idx], "right") - 1  # 그날까지 '다음 거래일'이 온 가장 최근 사건
+                out[idx] = np.where(k >= 0, p[idx] - ev[np.maximum(k, 0)] + 1, np.nan)
+        day_df[f"dart_{b}_days"] = out
+    return day_df
+
+
 def backtest() -> dict:
     price_df, universe_df = load_pit_price_history(extra_cols=("Marcap",))
     price_df = price_df.sort_values(["ticker", "trade_date"])
@@ -131,10 +168,10 @@ def backtest() -> dict:
     price_df["issuance252"] = np.log(shares / shares.groupby(price_df["ticker"]).shift(252))
     price_df = price_df.replace([np.inf, -np.inf], np.nan)
 
-    day_df = price_df.merge(universe_df, on=["ticker", "trade_date"], how="inner")
+    close = price_df.pivot(index="trade_date", columns="ticker", values="close_price").sort_index()
+    day_df = add_dart_days(price_df.merge(universe_df, on=["ticker", "trade_date"], how="inner"), close.index)
     tag_rows = pd.concat([tags_for_day(d).assign(trade_date=date) for date, d in day_df.groupby("trade_date")],
                          ignore_index=True)
-    close = price_df.pivot(index="trade_date", columns="ticker", values="close_price").sort_index()
     universe = universe_df.groupby("trade_date")["ticker"].apply(set).to_dict()
     log.info("backtest: %s ~ %s, 태그 %d건", close.index.min().date(), close.index.max().date(), len(tag_rows))
     return {h: summarize(tag_rows, excess_returns(close, universe, h), close.index, h) for h in HORIZONS}
@@ -159,6 +196,56 @@ def live() -> dict:
     return {h: summarize(tag_rows, excess_returns(close, universe, h), close.index, h) for h in HORIZONS}
 
 
+# ── KS_TREND 실전 판정 (D17 사전 등록, 2026-11-10) ── 바꾸지 않는다
+KS_TREND_START = pd.Timestamp("2026-11-11")
+KS_TREND_HORIZONS = [20, 50]
+KS_TREND_MIN_REGIMES = 2
+
+
+def ks_trend_judge(ks: pd.Series) -> dict:
+    """ks: 거래일 인덱스 KS11 확정 종가. 신호 = 종가 > MA200(T 포함), 시작일 이후 신호만, T+1 종가 진입,
+    기준선 = 시작일 이후 모든 날 T+1 진입 h일 수익 평균. 판정·국면은 experiment_entry_round2 그대로."""
+    import experiment_entry_round1 as r1  # 지연 import - 두 실험 스크립트가 이 모듈을 import한다
+    import experiment_entry_round2 as r2
+    ks = ks.sort_index().astype(float)
+    days = ks.index
+    ma = ks.rolling(200).mean()
+    on = (ks > ma) &(days >= KS_TREND_START)
+    ids = r2.regime_ids(on)
+
+    def rows_where(mask):
+        return r1.to_entry(pd.DataFrame({"ticker": "KS11", "tag": "KS_TREND", "trade_date": days[mask]}), days)
+
+    on_rows, all_rows = rows_where(on.values), rows_where(days >= KS_TREND_START)
+    out = {"start": str(KS_TREND_START.date()), "dataUntil": str(days.max().date()) if len(days) else None,
+           "signalDays": int(on.sum()), "horizons": {}}
+    saved = r2.et.EXPECTED_SIGN  # r2.judge가 et.EXPECTED_SIGN을 덮어쓴다 - 같은 모듈이면 되돌린다
+    try:
+        for h in KS_TREND_HORIZONS:
+            fwd = ks.shift(-h) / ks - 1
+            base = r2.baseline(fwd, all_rows)
+            if np.isnan(base):  # 완성된 h일 수익이 아직 하나도 없다 (NaN을 JSON에 쓰지 않는다)
+                s = {"windows": 0, "baseline": None, "verdict": "판정 불가"}
+            else:
+                s = r2.judge(on_rows, fwd, base, days, h, "KS_TREND", ids, KS_TREND_MIN_REGIMES)
+                s.setdefault("windows", 0)
+                if s["verdict"] in ("창 부족", "기록 없음"):
+                    s["verdict"] = "판정 불가"
+            out["horizons"][h] = s
+    finally:
+        r2.et.EXPECTED_SIGN = saved
+    return out
+
+
+def ks_trend_live() -> dict:
+    with db.get_conn() as conn:
+        df = pd.read_sql("SELECT trade_date, kospi_close FROM market_indicators WHERE kospi_close IS NOT NULL", conn)
+    out = ks_trend_judge(df.set_index(pd.to_datetime(df["trade_date"]))["kospi_close"])
+    for h, s in out["horizons"].items():
+        log.info("ksTrendLive %d일: 창 %d개, 국면 %s, %s", h, s["windows"], s.get("regimes"), s["verdict"])
+    return out
+
+
 def print_table(name: str, result: dict):
     for h, tags in result.items():
         log.info("=== %s %d영업일 (창 %d개 이상, |창 평균| >= %.1f%%, 가설 방향 >= %d%%) ===",
@@ -177,6 +264,13 @@ def main():
     parser.add_argument("--live-only", action="store_true")
     args = parser.parse_args()
 
+    old = {}
+    try:  # 없을 때만 새로 시작. 깨진 파일은 여기서 멈춘다 - 덮어쓰면 backtest가 조용히 사라진다
+        with open(RESULT_PATH, encoding="utf-8") as f:
+            old = json.load(f)
+    except FileNotFoundError:
+        log.info("기존 결과 파일 없음 - 새로 만든다")
+
     result = {"horizons": HORIZONS, "criteria": {
         "minWindows": MIN_WINDOWS, "minSameSignShare": MIN_SAME_SIGN_SHARE,
         "minAbsExcess": MIN_ABS_EXCESS, "expectedSign": EXPECTED_SIGN}}
@@ -185,12 +279,20 @@ def main():
         print_table("backtest", result["backtest"])
     try:
         result["live"] = live()
+        result["liveAt"] = datetime.datetime.now().astimezone().isoformat(timespec="seconds")  # 화면의 '집계 시각' - 실패하면 이전 값 유지
         print_table("live", result["live"])
-    except Exception as e:  # DB 접속 정보(DB_USER/DB_PASSWORD) 없이 돌려도 backtest는 남긴다
-        log.error("live 집계 실패 - DB 접속 확인: %s", e)
+    except Exception:  # DB 접속 정보(DB_USER/DB_PASSWORD) 없이 돌려도 backtest는 남긴다
+        log.exception("live 집계 실패 (이전 live 값 유지)")
+    try:
+        result["ksTrendLive"] = ks_trend_live()
+    except Exception:
+        log.exception("ksTrendLive 집계 실패 (이전 값 유지)")
 
-    with open(RESULT_PATH, "w", encoding="utf-8") as f:
+    result = {**old, **result}  # --live-only의 backtest, 실패한 집계는 이전 값 유지
+    tmp = RESULT_PATH + ".tmp"  # 쓰다 죽어도 결과 파일이 잘리지 않게
+    with open(tmp, "w", encoding="utf-8") as f:
         json.dump(result, f, ensure_ascii=False, indent=2, default=str)
+    os.replace(tmp, RESULT_PATH)
     log.info("결과 저장: %s", RESULT_PATH)
 
 

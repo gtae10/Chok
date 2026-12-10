@@ -1,5 +1,7 @@
 package com.project.Chok.service;
 
+import com.fasterxml.jackson.databind.ObjectMapper;
+import com.project.Chok.config.PythonEnvironment;
 import com.project.Chok.domain.MarketIndicator;
 import com.project.Chok.domain.Recommendation;
 import com.project.Chok.domain.TagSnapshot;
@@ -13,6 +15,8 @@ import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.io.File;
+import java.io.IOException;
 import java.time.LocalDate;
 import java.util.*;
 import java.util.stream.Collectors;
@@ -35,28 +39,36 @@ public class TagService {
     public static final String BUYBACK = "BUYBACK";
     public static final String NEWS_POS = "NEWS_POS";
     public static final String NEWS_NEG = "NEWS_NEG";
-    // 2026-10-02 추가(PROJECT_PLAN D14). 이 태그의 실전 기록은 추가일부터 시작한다.
+    // 2026-10-02 추가(PROJECT_PLAN D14b). 이 태그의 실전 기록은 추가일부터 시작한다.
     public static final String BREAKOUT_52W = "BREAKOUT_52W";
+    // 2026-11-12 추가(PROJECT_PLAN D21). 실전 기록은 각 태그의 첫 스냅샷부터.
+    public static final String DART_BUYBACK = "DART_BUYBACK";
+    public static final String DART_DILUTION = "DART_DILUTION";
 
     static final double TOP_SHARE = 0.2;
     static final double ISSUANCE_THRESHOLD = 0.02;       // log 기준 약 ±2% 주식수 변화
     // 0.6(감성 프롬프트의 재무 임팩트 경계)은 첫날 100종목 중 56개가 호재로 걸려 구분력이 없었다.
     // 0.8 = 개별 뉴스 1,718건 중 상위 0.6% (2026-09-30 실측, PROJECT_PLAN D13)
     static final double MATERIAL_NEWS_THRESHOLD = 0.8;
+    static final int DART_WINDOW_DAYS = 20; // 접수일 다음 거래일부터 20거래일
 
     private final RecommendationRepository recommendationRepository;
     private final TagSnapshotRepository tagSnapshotRepository;
     private final StockRepository stockRepository;
     private final MarketIndicatorRepository marketIndicatorRepository;
+    private final PythonEnvironment pythonEnvironment;
+    private static final ObjectMapper objectMapper = new ObjectMapper();
 
     public TagService(RecommendationRepository recommendationRepository,
                       TagSnapshotRepository tagSnapshotRepository,
                       StockRepository stockRepository,
-                      MarketIndicatorRepository marketIndicatorRepository) {
+                      MarketIndicatorRepository marketIndicatorRepository,
+                      PythonEnvironment pythonEnvironment) {
         this.recommendationRepository = recommendationRepository;
         this.tagSnapshotRepository = tagSnapshotRepository;
         this.stockRepository = stockRepository;
         this.marketIndicatorRepository = marketIndicatorRepository;
+        this.pythonEnvironment = pythonEnvironment;
     }
 
     /** 그날 전 종목(recs)을 기준으로 종목별 태그를 계산한다. 순위형 태그는 필터 전 전체로 경계를 잡는다. */
@@ -76,9 +88,22 @@ public class TagService {
             if (r.getMaterialNewsScore() != null && r.getMaterialNewsScore() >= MATERIAL_NEWS_THRESHOLD) t.add(NEWS_POS);
             if (r.getMaterialNewsScore() != null && r.getMaterialNewsScore() <= -MATERIAL_NEWS_THRESHOLD) t.add(NEWS_NEG);
             if (r.getHigh52wGap() != null && r.getHigh52wGap() >= 0) t.add(BREAKOUT_52W);
+            if (recentDisclosure(r.getDartBuybackDt(), r)) t.add(DART_BUYBACK);
+            if (recentDisclosure(r.getDartDilutionDt(), r)) t.add(DART_DILUTION);
             tags.put(r.getTicker(), t);
         }
         return tags;
+    }
+
+    /**
+     * 접수일 dt가 분석일 기준 1~20거래일 전인가 (접수일 당일은 아님 - D18 avail_date와 같은 시점 규칙).
+     * 그날 DART 조회에 성공한 종목(dartCheckedDt == recDate)만 판정한다 - 미확인은 "없음"이 아니다.
+     */
+    static boolean recentDisclosure(LocalDate dt, Recommendation r) {
+        if (dt == null || !r.getRecDate().equals(r.getDartCheckedDt()) || !dt.isBefore(r.getRecDate())) return false;
+        // 거래일 수로 센다: 주말·휴장일 분석이면 접수 다음 날이어도 0일째일 수 있다(그날은 안 붙음)
+        int n = tradingDaysBetween(dt, r.getRecDate());
+        return n >= 1 && n <= DART_WINDOW_DAYS;
     }
 
     /**
@@ -102,6 +127,10 @@ public class TagService {
         compute(recs).forEach((ticker, tags) ->
                 tags.forEach(tag -> rows.add(new TagSnapshot(date, ticker, tag, VERSION))));
         tagSnapshotRepository.saveAll(rows);
+        // 그날 DART 조회가 통째로 실패하면 공시 태그가 전부 '없음'처럼 기록된다 - 판정 때 가려낼 수 있게 남긴다
+        if (!recs.isEmpty() && recs.stream().noneMatch(r -> date.equals(r.getDartCheckedDt()))) {
+            log.warn("태그 스냅샷 {}: DART 공시 확인 종목 0개 - 공시 태그는 미확인(없음 아님)", date);
+        }
         log.info("태그 스냅샷 저장: {} 날짜, {}종목, {}건", date, recs.size(), rows.size());
         return rows.size();
     }
@@ -166,6 +195,7 @@ public class TagService {
             log.error("검증 대기 후보 계산 실패", e);
             out.put("candidates", null);
         }
+        out.putAll(evaluation(new File(pythonEnvironment.modelDir(), "tag_evaluation_result.json")));
         if (latest == null) return out;
 
         LocalDate first = tagSnapshotRepository.findFirstSnapDate();
@@ -190,6 +220,29 @@ public class TagService {
 
         LocalDate prevDate = tagSnapshotRepository.findSnapDateBefore(latest);
         out.put("changes", prevDate == null ? null : withNames(diff(latest, prevDate, today, tagsOn(prevDate))));
+        return out;
+    }
+
+    /**
+     * evaluate_tags.py 결과(model/tag_evaluation_result.json)의 실전 성과를 그대로 싣는다:
+     * liveEvaluation = JSON "live"(기간 -> 태그 -> windows·windowMean·windowsExpectedSign·verdict ...),
+     * ksTrendLive = JSON "ksTrendLive", evaluatedAt = JSON "liveAt"(live 집계 성공 시각, +09:00 ISO). 없거나 못 읽으면 셋 다 null.
+     */
+    public static Map<String, Object> evaluation(File file) {
+        Map<String, Object> out = new LinkedHashMap<>();
+        out.put("evaluatedAt", null);
+        out.put("liveEvaluation", null);
+        out.put("ksTrendLive", null);
+        if (!file.exists()) return out;  // 첫 집계 전 - 정상이라 WARN을 남기지 않는다
+        try {
+            Map<?, ?> raw = objectMapper.readValue(file, Map.class);
+            // 파일 시각이 아니라 live 집계가 성공한 시각 - 실패한 실행이 오래된 값을 최신처럼 보이게 하지 않도록
+            out.put("evaluatedAt", raw.get("liveAt"));
+            out.put("liveEvaluation", raw.get("live"));
+            out.put("ksTrendLive", raw.get("ksTrendLive"));
+        } catch (IOException | RuntimeException e) {
+            log.warn("태그 성과 결과 파일 읽기 실패 ({}): {}", file.getAbsolutePath(), e.getMessage());
+        }
         return out;
     }
 

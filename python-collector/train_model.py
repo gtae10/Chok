@@ -119,32 +119,72 @@ MIN_FOLD_TEST = 20
 
 # 생존편향 제거용 point-in-time 유니버스 (README 검증 과정 11번).
 # price_history는 "오늘 기준" 시총 상위 종목의 과거 가격이라, 과거 검증 대상이 "결국 대형주가
-# 된 종목"으로 치우친다. 학습/검증은 FinanceData/marcap(KRX 전 종목 일별 시총·등락률, 로그인
-# 불필요)으로 "각 날짜마다 그날의 KOSPI+KOSDAQ 시총 상위 TOP_N"만 쓴다. 서빙(대시보드)은 오늘의
+# 된 종목"으로 치우친다. 학습/검증은 FinanceData/marcap 형식 파일(KRX 전 종목 일별 시총·등락률,
+# 2026-12-08부터 pykrx로 이어 붙임 - D24)으로 "각 날짜마다 그날의 KOSPI+KOSDAQ 시총 상위 TOP_N"만 쓴다. 서빙(대시보드)은 오늘의
 # 상위 종목을 보여주는 게 맞으므로 collect.py/price_history는 그대로 둔다.
 MARCAP_DIR = os.path.join("data", "marcap")
-MARCAP_URL = "https://raw.githubusercontent.com/FinanceData/marcap/master/data/marcap-{year}.parquet"
 PIT_TOP_N = config.TOP_N_STOCKS  # collect.py의 유니버스 크기와 동일
 PIT_YEARS_BACK = 5  # price_history(PRICE_HISTORY_DAYS=1825)와 같은 5년
 
+# pykrx 열 → marcap 열. Name·Dept·MarketId·Rank 등 나머지 marcap 열은 쓰는 곳이 없어 비워 둔다
+KRX_COLS = {"종가": "Close", "시가": "Open", "고가": "High", "저가": "Low", "거래량": "Volume",
+            "거래대금": "Amount", "등락률": "ChangesRatio", "시가총액": "Marcap", "상장주식수": "Stocks"}
+
+
+def krx_day(cap: pd.DataFrame, ohlcv: pd.DataFrame, market: str, date) -> pd.DataFrame:
+    """pykrx 하루치 시가총액(cap)·전종목 시세(ohlcv) → marcap 행. 휴장일(KRX가 전부 0을 줌)이면 빈 표."""
+    if cap.empty or cap["시가총액"].sum() == 0:
+        return pd.DataFrame()
+    df = cap.join(ohlcv[["시가", "고가", "저가", "등락률"]]).rename(columns=KRX_COLS).astype(float)
+    df["Code"], df["Market"], df["Date"] = df.index.astype(str), market, pd.Timestamp(date)
+    return df.reset_index(drop=True)
+
+
+def append_marcap_days(path: str, year: int, end) -> int:
+    """파일의 마지막 날짜 다음부터 end까지 빠진 거래일을 pykrx로 받아 덧붙이고, 추가한 거래일 수를 돌려준다.
+    pykrx도 marcap 원본과 같은 KRX 전종목 시세 화면을 읽는다(2026-12-04 935종목 시총·주식수·등락률 일치 확인).
+    KRX 로그인 필요(환경변수 KRX_ID / KRX_PW, forward_signals inst20과 같음)."""
+    from pykrx import stock
+    old = pd.read_parquet(path) if os.path.exists(path) else pd.DataFrame()
+    start = old["Date"].max() + pd.Timedelta(days=1) if len(old) else pd.Timestamp(year, 1, 1)
+    # pykrx에는 KOSDAQ GLOBAL 같은 세부 표기가 없어, 이미 있는 종목은 기존 표기를 이어 쓴다(학습 유니버스가 안 바뀌게)
+    known = old.sort_values("Date").groupby("Code")["Market"].last() if len(old) else pd.Series(dtype=str)
+    days = []
+    for d in pd.bdate_range(start, min(pd.Timestamp(end), pd.Timestamp(year, 12, 31))):
+        ymd = d.strftime("%Y%m%d")
+        for market in ("KOSPI", "KOSDAQ", "KONEX"):
+            day = krx_day(stock.get_market_cap(ymd, market=market), stock.get_market_ohlcv(ymd, market=market), market, d)
+            if len(day):
+                day["Market"] = day["Code"].map(known).fillna(day["Market"])
+                days.append(day)
+    if not days:
+        return 0
+    new = pd.concat(days, ignore_index=True)
+    pd.concat([old, new], ignore_index=True).to_parquet(path + ".part", index=False)
+    os.replace(path + ".part", path)
+    return new["Date"].nunique()
+
 
 def ensure_marcap_files(years) -> None:
-    """올해 파일은 매일 갱신되므로 항상 새로 받고, 지난 연도는 없을 때만 받는다.
-    올해 파일 갱신에 실패해도 기존 파일이 있으면 그걸로 진행한다(며칠 늦은 데이터일 뿐)."""
-    import urllib.request
+    """marcap-{year}.parquet = KRX 전 종목 일별 시세·시총(FinanceData/marcap 형식).
+    원본 GitHub 저장소가 2026-12-08 사라져(R5, D24) 올해 파일(1월엔 작년 파일도)은 빠진 거래일을
+    pykrx로 덧붙이고, 그보다 오래된 해는 있는 파일만 쓴다. 갱신에 실패해도 파일이 있으면 그걸로
+    진행한다(며칠 늦은 데이터일 뿐)."""
     os.makedirs(MARCAP_DIR, exist_ok=True)
-    this_year = datetime.now().year
+    now = datetime.now()
+    # 18시 전엔 오늘치를 받지 않는다 - 장중·집계 전 값이 기록으로 굳지 않게(D23과 같은 문제)
+    end = pd.Timestamp(now.date()) - pd.Timedelta(days=0 if now.hour >= 18 else 1)
     for year in years:
         path = os.path.join(MARCAP_DIR, f"marcap-{year}.parquet")
-        if os.path.exists(path) and year != this_year:
+        if not (year == now.year or (year == now.year - 1 and now.month == 1)):
+            if not os.path.exists(path):
+                raise RuntimeError(f"marcap {year} 파일 없음 - 원본 저장소가 사라져 받을 곳이 없다(D24)")
             continue
         try:
-            urllib.request.urlretrieve(MARCAP_URL.format(year=year), path + ".part")
-            os.replace(path + ".part", path)
-            log.info("marcap %d 다운로드 완료", year)
+            log.info("marcap %d: %d거래일 추가", year, append_marcap_days(path, year, end))
         except Exception as e:
             if not os.path.exists(path):
-                raise RuntimeError(f"marcap {year} 다운로드 실패, 기존 파일도 없음: {e}") from e
+                raise RuntimeError(f"marcap {year} 갱신 실패, 기존 파일도 없음: {e}") from e
             log.warning("marcap %d 갱신 실패 - 기존 파일로 진행: %s", year, e)
 
 
@@ -867,10 +907,19 @@ def horizon_model_path(horizon: int) -> str:
     return os.path.join(model_dir, f"rise_model_{horizon}d.json")
 
 
+# 저장 최소 holdout AUC - Java AppProperties.minAucForHighlight(src/main/java/com/project/Chok/config/AppProperties.java)와 같은 값
+MIN_AUC_TO_SAVE = 0.55
+
+
+def passes_auc_gate(auc) -> bool:
+    """holdout AUC가 기준 이상일 때만 True. None/NaN은 False (NaN 비교는 항상 False)."""
+    return auc is not None and auc >= MIN_AUC_TO_SAVE
+
+
 def train_and_save_horizon(dataset: pd.DataFrame, horizon: int, label_mode: str, output_path: str,
                             candidate_groups=None):
     """한 예측기간에 대해 walk-forward 검증 + 최종 모델 학습 + 저장까지 수행한다.
-    샘플 부족이거나 유효 폴드가 하나도 없으면 저장을 건너뛰고 (None, None)을 반환한다."""
+    샘플 부족, 유효 폴드 없음, holdout AUC 기준 미달이면 저장을 건너뛰고 (None, None)을 반환한다."""
     sub = dataset_for_horizon(dataset, horizon, label_mode)
     if len(sub) < MIN_SAMPLES:
         log.info("[%d일] 샘플 부족(%d개)으로 배포 모델 학습 스킵", horizon, len(sub))
@@ -882,6 +931,10 @@ def train_and_save_horizon(dataset: pd.DataFrame, horizon: int, label_mode: str,
         return None, None
 
     result = train_final_model(sub, wf_summary, horizon, label_mode)
+    if not passes_auc_gate(result.get("holdoutAuc")):
+        log.warning("[%d일] holdoutAuc=%s가 기준(%.2f) 미달이라 저장 안 함 - 기존 %s 유지",
+                    horizon, result.get("holdoutAuc"), MIN_AUC_TO_SAVE, output_path)
+        return None, wf_summary  # 검증 요약은 남긴다 - 미달 이유를 진단할 자료
     os.makedirs(os.path.dirname(output_path) or ".", exist_ok=True)
     with open(output_path, "w", encoding="utf-8") as f:
         json.dump(result, f, ensure_ascii=False, indent=2)
@@ -952,7 +1005,7 @@ def main():
     sweep_result = sweep_horizons(dataset, horizons, LABEL_MODE, candidate_groups)
 
     log.info("=== 기간별 배포 모델 학습 시작 (기간 %d개: %s) ===", len(horizons), horizons)
-    deploy_wf_summary = None
+    deploy_wf_summary, deploy_saved = None, False
     saved_count, skipped_count = 0, 0
     for h in horizons:
         output_path = MODEL_OUTPUT_PATH if h == FORWARD_DAYS else horizon_model_path(h)
@@ -961,15 +1014,15 @@ def main():
             skipped_count += 1
         else:
             saved_count += 1
-            if h == FORWARD_DAYS:
-                deploy_wf_summary = wf_summary
+        if h == FORWARD_DAYS:
+            deploy_wf_summary, deploy_saved = wf_summary, result is not None
 
     log.info(
         "=== 기간별 모델 학습 완료: %d개 저장, %d개 스킵 (전체 %d개 기간) ===",
         saved_count, skipped_count, len(horizons)
     )
-    if deploy_wf_summary is None:
-        log.warning("기본 배포 기간(%d일) 모델은 저장되지 않았습니다 - 기존 rise_model.json은 그대로 둡니다.", FORWARD_DAYS)
+    if not deploy_saved:
+        log.error("기본 배포 기간(%d일) 모델은 저장되지 않았습니다(샘플·폴드 부족 또는 AUC 기준 미달) - 기존 rise_model.json은 그대로 둡니다.", FORWARD_DAYS)
     else:
         full_auc = deploy_wf_summary.get("fullAucMean")
         log.info("=" * 70)

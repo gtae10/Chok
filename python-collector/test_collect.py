@@ -1,10 +1,12 @@
 """collect.py 자가점검 - 실행: python test_collect.py"""
 import datetime
+import os
 
 import numpy as np
 import pandas as pd
 
-from collect import KST, compute_issuance, confirmed_until
+import experiment_dart_events
+from collect import KST, compute_issuance, confirmed_until, tag_event, update_dart_events
 
 
 def frame(code, marcap):
@@ -13,6 +15,20 @@ def frame(code, marcap):
 
 
 if __name__ == "__main__":
+    # DART 태그 묶음: 정정·자회사 공시 제외, 소각은 취득과 묶고 EB는 희석 쪽 (PROJECT_PLAN D21)
+    assert tag_event("주요사항보고서(자기주식취득결정)") == "buyback"
+    assert tag_event("주식소각결정") == "buyback"
+    assert tag_event("주요사항보고서(교환사채권발행결정)") == "dilution"
+    assert tag_event("주요사항보고서(유상증자결정)") == "dilution"
+    assert tag_event("[기재정정]주요사항보고서(유상증자결정)") is None
+    assert tag_event("주요사항보고서(자회사의 주요경영사항)(유상증자결정)") is None
+    assert tag_event("현금ㆍ현물배당결정") is None
+
+    # 키가 없으면 SystemExit로 죽지 않고 경고 후 0 (DB·네트워크 호출 없음)
+    os.environ.pop("DART_API_KEY", None)
+    experiment_dart_events.PROPS = "no-such-file"
+    assert update_dart_events(["005930"]) == 0
+
     # 순발행: 가격 그대로 시총 +10% = 증자 / 액면분할은 시총·수정종가가 연속이라 0 / 이력 252영업일 미만 제외
     issued = frame("A", np.r_[np.full(150, 100.0), np.full(150, 110.0)])
     split = frame("B", np.full(300, 100.0))
@@ -29,4 +45,11 @@ if __name__ == "__main__":
     assert confirmed_until(at(16)) == pd.Timestamp("2026-10-01")          # 마감 뒤: 9/30 포함
     utc_noon = datetime.datetime(2026, 9, 30, 3, 0, tzinfo=datetime.timezone.utc)  # = KST 12:00
     assert confirmed_until(utc_noon.astimezone(KST)) == pd.Timestamp("2026-09-30")
+
+    # 장중 StockListing 시총이 0이면 목록 순서 대신 DB의 직전 시총 상위를 쓴다 (DB 쓰기는 가짜로 막음)
+    import collect
+    collect.fdr.StockListing = lambda m: pd.DataFrame({"Code": ["000120", "001040"], "Name": ["a", "b"], "Marcap": [0, 0]})
+    collect.last_top_n_stocks = lambda n: [{"ticker": "005930", "name": "삼성전자", "market": "KOSPI", "market_cap": 1}]
+    collect.upsert_stock = lambda *a: None
+    assert [s["ticker"] for s in collect.get_top_n_stocks(2)] == ["005930"]
     print("collect self-check passed")

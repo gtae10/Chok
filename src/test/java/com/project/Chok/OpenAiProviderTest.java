@@ -10,15 +10,19 @@ import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.web.reactive.function.client.WebClient;
+import org.springframework.web.reactive.function.client.WebClientResponseException;
 import reactor.core.publisher.Mono;
 
+import java.nio.charset.StandardCharsets;
 import java.util.List;
 import java.util.Map;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -71,6 +75,33 @@ class OpenAiProviderTest {
     @DisplayName("API 키가 있으면 isConfigured()가 true")
     void configured_when_api_key_present() {
         assertThat(provider.isConfigured()).isTrue();
+    }
+
+    @Test
+    @DisplayName("크레딧 소진(429 insufficient_quota)을 받으면 이후 isConfigured()가 false, 일반 429는 그대로")
+    void stops_after_insufficient_quota() {
+        when(webClient.post()).thenReturn(requestBodyUriSpec);
+        when(requestBodyUriSpec.uri(anyString())).thenReturn(requestBodySpec);
+        when(requestBodySpec.header(anyString(), any(String[].class))).thenReturn(requestBodySpec);
+        when(requestBodySpec.contentType(any())).thenReturn(requestBodySpec);
+        when(requestBodySpec.bodyValue(any())).thenReturn(requestHeadersSpec);
+        when(requestHeadersSpec.retrieve()).thenReturn(responseSpec);
+        when(responseSpec.bodyToMono(String.class)).thenReturn(
+                Mono.error(tooMany("{\"error\":{\"code\":\"rate_limit_exceeded\"}}")),
+                Mono.error(tooMany("{\"error\":{\"code\":\"insufficient_quota\"}}")));
+
+        assertThatThrownBy(() -> provider.chat("s", "u", 10)).isInstanceOf(WebClientResponseException.class);
+        assertThat(provider.isConfigured()).isTrue();
+
+        assertThatThrownBy(() -> provider.chat("s", "u", 10)).isInstanceOf(WebClientResponseException.class);
+        assertThat(provider.isConfigured()).isFalse();
+        assertThatThrownBy(() -> provider.chat("s", "u", 10)).isInstanceOf(IllegalStateException.class);
+        verify(webClient, times(2)).post();
+    }
+
+    private static WebClientResponseException tooMany(String body) {
+        return WebClientResponseException.create(429, "Too Many Requests", null,
+                body.getBytes(StandardCharsets.UTF_8), StandardCharsets.UTF_8);
     }
 
     @SuppressWarnings("unchecked")
