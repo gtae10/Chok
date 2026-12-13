@@ -4,6 +4,7 @@ import com.project.Chok.config.AppProperties;
 import com.project.Chok.dto.NewsArticle;
 import com.project.Chok.dto.SentimentResult;
 import com.project.Chok.service.sentiment.LlmProvider;
+import com.project.Chok.service.sentiment.PromptData;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import org.slf4j.Logger;
@@ -63,7 +64,8 @@ public class SentimentAnalysisService {
             - "OO그룹 회장, 1500억대 배임 혐의로 구속기소" → -0.6~-0.8 (경영진 리스크, 구체적)
             - "코스피 7000선 붕괴… 반도체주 급락" → 0.0 (시황)
             - "누리호 성공에도 한화에어로 8% 급락" → 0.0 (주가 등락만 전함)
-            """;
+
+            """ + PromptData.RULE;
 
     private final Map<String, LlmProvider> providers;
     private final AppProperties appProperties;
@@ -87,7 +89,8 @@ public class SentimentAnalysisService {
             return SentimentResult.neutral("API 키 미설정");
         }
 
-        String userMessage = "종목명: " + stockName + "\n뉴스 헤드라인: " + headline;
+        String userMessage = "종목명: " + stockName + "\n뉴스 헤드라인:\n"
+                + PromptData.block(1, headline, PromptData.MAX_HEADLINE);
 
         String rawText;
         try {
@@ -226,17 +229,17 @@ public class SentimentAnalysisService {
         return Math.max(300, Math.min(3000, estimated));
     }
 
-    private String buildBatchUserMessage(String stockName, List<NewsArticle> articles) {
+    static String buildBatchUserMessage(String stockName, List<NewsArticle> articles) {
         StringBuilder sb = new StringBuilder();
         sb.append("종목명: ").append(stockName).append("\n");
         sb.append("아래 ").append(articles.size()).append("건의 뉴스 헤드라인을 각각 독립적으로 분석하세요.\n\n");
         for (int i = 0; i < articles.size(); i++) {
-            sb.append('[').append(i + 1).append("] ").append(articles.get(i).getHeadline()).append('\n');
+            sb.append(PromptData.block(i + 1, articles.get(i).getHeadline(), PromptData.MAX_HEADLINE)).append('\n');
         }
         sb.append("""
 
                 JSON으로만 응답 (마크다운 금지). results 개수는 헤드라인 개수와 같아야 하고
-                각 index는 위 번호와 일치해야 합니다:
+                각 index는 위 data id와 일치해야 합니다:
                 {"results": [{"index": 1, "score": -1.0~1.0, "label": "POSITIVE|NEUTRAL|NEGATIVE", "summary": "15단어 이내"}, ...]}
                 """);
         return sb.toString();

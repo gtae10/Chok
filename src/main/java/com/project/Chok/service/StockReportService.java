@@ -10,6 +10,7 @@ import com.project.Chok.repository.NewsSentimentRepository;
 import com.project.Chok.repository.RecommendationRepository;
 import com.project.Chok.repository.StockReportRepository;
 import com.project.Chok.service.sentiment.LlmProvider;
+import com.project.Chok.service.sentiment.PromptData;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.data.domain.PageRequest;
@@ -55,7 +56,8 @@ public class StockReportService {
             - 이건 투자 조언이 아니라 "현재 수집된 지표 요약"이라는 전제를 벗어나지 마세요.
 
             JSON으로만 응답 (마크다운 금지): {"report": "2~3문장, 한국어"}
-            """;
+
+            """ + PromptData.RULE;
 
     private final RecommendationRepository recommendationRepository;
     private final NewsSentimentRepository newsSentimentRepository;
@@ -79,19 +81,22 @@ public class StockReportService {
         this.tagService = tagService;
     }
 
-    public record ReportResult(String reportText, boolean cached, LocalDateTime generatedAt) {}
+    /** basedOnDate = 리포트를 만든 분석일(캐시면 그때 분석일), latestDate = 지금 최신 분석일 - 둘이 다르면 화면이 알린다. */
+    public record ReportResult(String reportText, boolean cached, LocalDateTime generatedAt,
+                               LocalDate basedOnDate, LocalDate latestDate) {}
 
     public ReportResult getOrGenerateReport(String ticker) {
         List<Recommendation> latestList = recommendationRepository.findHistoryByTicker(ticker, PageRequest.of(0, 1));
         if (latestList.isEmpty()) {
-            return new ReportResult("아직 분석 데이터가 없어 리포트를 생성할 수 없습니다.", false, null);
+            return new ReportResult("아직 분석 데이터가 없어 리포트를 생성할 수 없습니다.", false, null, null, null);
         }
         Recommendation latest = latestList.get(0);
 
         StockReport cached = stockReportRepository.findById(ticker).orElse(null);
         if (cached != null && !hasChangedMeaningfully(latest, cached)) {
             log.info("리포트 캐시 재사용 (ticker={}, 직전 생성={})", ticker, cached.getGeneratedAt());
-            return new ReportResult(cached.getReportText(), true, cached.getGeneratedAt());
+            return new ReportResult(cached.getReportText(), true, cached.getGeneratedAt(),
+                    cached.getBasedOnDate(), latest.getRecDate());
         }
 
         String reportText = generateReport(latest);
@@ -106,7 +111,7 @@ public class StockReportService {
         entity.setBasedOnRecommendation(latest.getRecommendation());
         stockReportRepository.save(entity);
 
-        return new ReportResult(reportText, false, now);
+        return new ReportResult(reportText, false, now, latest.getRecDate(), latest.getRecDate());
     }
 
     private boolean hasChangedMeaningfully(Recommendation latest, StockReport cached) {
@@ -132,11 +137,16 @@ public class StockReportService {
         }
     }
 
-    private String buildUserMessage(Recommendation r) {
+    String buildUserMessage(Recommendation r) {
         StringBuilder sb = new StringBuilder();
         sb.append("종목명: ").append(r.getName()).append(" (").append(r.getTicker()).append(")\n");
         sb.append("기술점수: ").append(r.getTechnicalScore()).append("/100\n");
-        sb.append("감성점수(뉴스): ").append(r.getSentimentScore()).append(" (-1~1)\n");
+        sb.append("분석 기준일: ").append(r.getRecDate()).append('\n');
+        sb.append("감성점수(뉴스): ").append(switch (r.sentimentStatus()) {
+            case "NO_NEWS" -> "최근 수집된 뉴스 없음 (점수 계산에는 중립 0으로 들어감)";
+            case "FALLBACK" -> r.getSentimentScore() + " (-1~1, 일부 뉴스를 분석하지 못해 실제 판단이 아닐 수 있음)";
+            default -> r.getSentimentScore() + " (-1~1)";
+        }).append('\n');
         sb.append("종합점수: ").append(r.getFinalScore()).append("/100\n");
         sb.append("추천 등급: ").append(r.getRecommendation());
         if (r.getRecommendationNuance() != null) {
@@ -155,12 +165,18 @@ public class StockReportService {
         if (recentNews.isEmpty()) {
             sb.append("최근 관련 뉴스: 없음\n");
         } else {
-            sb.append("최근 관련 뉴스(재료성 높은 순, 최대 3건):\n");
-            recentNews.stream()
+            sb.append("최근 관련 뉴스(재료성 높은 순, 최대 3건, 각 블록 = 감성 라벨 | 헤드라인 | 요약):\n");
+            List<NewsSentiment> top = recentNews.stream()
                     .sorted(Comparator.comparingDouble((NewsSentiment n) -> Math.abs(orZero(n.getSentimentScore()))).reversed())
                     .limit(3)
-                    .forEach(n -> sb.append("- [").append(n.getSentimentLabel()).append("] ")
-                            .append(n.getHeadline()).append(" - ").append(n.getSummary()).append('\n'));
+                    .toList();
+            for (int i = 0; i < top.size(); i++) {
+                NewsSentiment n = top.get(i);
+                // 헤드라인과 요약은 둘 다 외부 텍스트(요약도 헤드라인에서 나옴) - 한 블록 안에 넣는다
+                String body = n.getSentimentLabel() + " | " + PromptData.clean(n.getHeadline(), PromptData.MAX_HEADLINE)
+                        + " | " + PromptData.clean(n.getSummary(), PromptData.MAX_SUMMARY);
+                sb.append(PromptData.block(i + 1, body, PromptData.MAX_HEADLINE + PromptData.MAX_SUMMARY + 20)).append('\n');
+            }
         }
 
         sb.append("\n위 지표를 종합해 2~3문장짜리 리포트를 작성하세요.");

@@ -94,6 +94,19 @@ function fmtDay(iso, full) {
     return (full ? iso : iso.slice(5)) + " (" + WEEKDAYS[d.getUTCDay()] + ")";
 }
 
+// 감성 상태(RecommendationResponse.sentimentStatus): 뉴스가 없거나 분석을 못 한 종목은 0(중립) 대신 문구를 보여준다.
+// 실제 분석 결과면 null - 호출한 쪽이 점수를 그대로 쓴다
+function sentimentStatusTag(item, long) {
+    if (item.sentimentStatus === "NO_NEWS") {
+        return '<span class="nuance-tag nuance-tag--neutral" title="최근 3일 안에 수집된 뉴스가 없어 감성점수가 없습니다. 종합점수에는 중립(0)으로 들어갑니다.">데이터 없음</span>';
+    }
+    if (item.sentimentStatus === "FALLBACK") {
+        return '<span class="nuance-tag nuance-tag--neutral" title="뉴스를 일시적으로 분석하지 못해 감성점수를 믿기 어렵습니다.">' +
+            (long ? "일시적으로 분석하지 못했습니다" : "일시 분석 불가") + '</span>';
+    }
+    return null;
+}
+
 // 공용 숫자 포맷: 1234.5 → "1,235", 수익률 → "+2.7%" / "-2.7%" (대시보드 기존 표기 그대로)
 function fmtNum(v) { return Math.round(v).toLocaleString("ko-KR"); }
 function fmtSignedPct(v) { return (v > 0 ? "+" : "") + Number(v).toFixed(1) + "%"; }

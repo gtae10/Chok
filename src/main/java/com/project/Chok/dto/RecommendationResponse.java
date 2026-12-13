@@ -1,6 +1,9 @@
 package com.project.Chok.dto;
 
 import com.project.Chok.domain.Recommendation;
+import com.project.Chok.service.RecommendationService;
+
+import java.time.LocalDate;
 
 public class RecommendationResponse {
 
@@ -10,6 +13,9 @@ public class RecommendationResponse {
     private Double technicalScore;
     private Double sentimentScore;
     private String sentimentDataQuality;
+    private String sentimentStatus;   // ANALYZED | NO_NEWS | FALLBACK (Recommendation.sentimentStatus)
+    private String priceDate;
+    private String priceBasisLabel;   // "가격 기준일: …" / "직전 거래일(…) 종가 기준" (RecommendationService.priceBasisLabel)
     private Double finalScore;
     private Double riseProbability;
     private String probabilitySource;
@@ -34,6 +40,9 @@ public class RecommendationResponse {
         this.technicalScore = r.getTechnicalScore();
         this.sentimentScore = r.getSentimentScore();
         this.sentimentDataQuality = r.getSentimentDataQuality();
+        this.sentimentStatus = r.sentimentStatus();
+        this.priceDate = r.getPriceDate() == null ? null : r.getPriceDate().toString();
+        this.priceBasisLabel = RecommendationService.priceBasisLabel(r.getPriceDate(), LocalDate.now());
         this.finalScore = r.getFinalScore();
         this.riseProbability = r.getRiseProbability();
         this.probabilitySource = r.getProbabilitySource();
@@ -57,6 +66,9 @@ public class RecommendationResponse {
     public Double getTechnicalScore() { return technicalScore; }
     public Double getSentimentScore() { return sentimentScore; }
     public String getSentimentDataQuality() { return sentimentDataQuality; }
+    public String getSentimentStatus() { return sentimentStatus; }
+    public String getPriceDate() { return priceDate; }
+    public String getPriceBasisLabel() { return priceBasisLabel; }
     public Double getFinalScore() { return finalScore; }
     public Double getRiseProbability() { return riseProbability; }
     public String getProbabilitySource() { return probabilitySource; }

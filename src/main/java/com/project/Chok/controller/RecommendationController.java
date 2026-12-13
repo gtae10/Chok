@@ -213,7 +213,9 @@ public class RecommendationController {
         StockReportService.ReportResult result = stockReportService.getOrGenerateReport(ticker);
         return ResponseEntity.ok(new StockReportResponse(
                 result.reportText(), result.cached(),
-                result.generatedAt() == null ? null : result.generatedAt().toString()
+                result.generatedAt() == null ? null : result.generatedAt().toString(),
+                result.basedOnDate() == null ? null : result.basedOnDate().toString(),
+                result.latestDate() == null ? null : result.latestDate().toString()
         ));
     }
 }

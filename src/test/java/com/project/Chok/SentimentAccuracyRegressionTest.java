@@ -112,9 +112,10 @@ class SentimentAccuracyRegressionTest {
                 .isEqualTo(CASES.size());
     }
 
-    private SentimentAnalysisService buildRealService() throws IOException {
+    // PromptInjectionRegressionTest도 같은 실제 서비스를 쓴다
+    static SentimentAnalysisService buildRealService() throws IOException {
         Properties props = new Properties();
-        try (InputStream is = getClass().getClassLoader().getResourceAsStream("application.properties")) {
+        try (InputStream is = SentimentAccuracyRegressionTest.class.getClassLoader().getResourceAsStream("application.properties")) {
             if (is == null) {
                 throw new UncheckedIOException(new IOException(
                         "application.properties를 찾을 수 없음 - src/main/resources/application.properties에 실제 API 키 설정 필요"));

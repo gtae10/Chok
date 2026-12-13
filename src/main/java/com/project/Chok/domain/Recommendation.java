@@ -39,6 +39,11 @@ public class Recommendation {
     @Column(name = "final_score")
     private Double finalScore;
 
+    // 분석에 쓴 가격의 마지막 거래일 (price_history는 확정 종가만 저장) - 화면 "가격 기준일".
+    // 2026-12-13 이전 행은 null
+    @Column(name = "price_date")
+    private LocalDate priceDate;
+
     @Column(name = "rise_probability")
     private Double riseProbability;
 
@@ -107,6 +112,20 @@ public class Recommendation {
     @Column(name = "created_at")
     private LocalDateTime createdAt;
 
+    // material_news_score를 저장하기 시작한 날 - 그 전 행은 뉴스 0건이었는지 알 수 없다
+    static final LocalDate MATERIAL_NEWS_SINCE = LocalDate.of(2026, 9, 30);
+
+    /**
+     * 감성 상태: ANALYZED(실제 점수) / NO_NEWS(lookback 안에 점수 매긴 뉴스 0건 - 감성 0은 측정값이 아니라
+     * 채운 값) / FALLBACK(LLM 호출 실패로 중립 대체값 사용). NO_NEWS는 material_news_score가 null인
+     * 것으로 판단한다 - 그 값이 같은 lookback 뉴스의 최대 |점수|라 null이면 뉴스가 하나도 없었다는 뜻.
+     */
+    public String sentimentStatus() {
+        if ("FALLBACK".equals(sentimentDataQuality)) return "FALLBACK";
+        if (materialNewsScore == null && recDate != null && !recDate.isBefore(MATERIAL_NEWS_SINCE)) return "NO_NEWS";
+        return "ANALYZED";
+    }
+
     public Long getId() { return id; }
     public void setId(Long id) { this.id = id; }
 
@@ -133,6 +152,9 @@ public class Recommendation {
 
     public Double getFinalScore() { return finalScore; }
     public void setFinalScore(Double finalScore) { this.finalScore = finalScore; }
+
+    public LocalDate getPriceDate() { return priceDate; }
+    public void setPriceDate(LocalDate priceDate) { this.priceDate = priceDate; }
 
     public Double getRiseProbability() { return riseProbability; }
     public void setRiseProbability(Double riseProbability) { this.riseProbability = riseProbability; }

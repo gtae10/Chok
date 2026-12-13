@@ -226,6 +226,21 @@ public class RecommendationService {
         };
     }
 
+    /**
+     * 화면 가격 기준일 문구. price_history는 확정 종가만 저장하므로 priceDate가 오늘이면 오늘 장 마감 종가다.
+     * 오늘이 주말·휴장일이거나 아직 오늘 종가가 없으면 직전 거래일 종가 기준 - 거래일 판단은 isTradingDay 그대로.
+     * 그보다 오래됐으면 "직전 거래일"이라 부르지 않는다(밀림 경고는 staleDataBanner가 따로 띄운다).
+     */
+    public static String priceBasisLabel(LocalDate priceDate, LocalDate today) {
+        if (priceDate == null) return null;
+        if (priceDate.equals(today)) return "가격 기준일: " + priceDate;
+        LocalDate prev = today.minusDays(1);
+        while (!isTradingDay(prev)) prev = prev.minusDays(1);
+        return priceDate.equals(prev)
+                ? "직전 거래일(" + priceDate + ") 종가 기준"
+                : "가격 기준일: " + priceDate + " (최근 거래일 종가 아님)";
+    }
+
     @Transactional
     public void analyzeStock(Stock stock, LocalDate today) {
         analyzeStock(stock, today, new AtomicInteger(), new AtomicInteger(), new AtomicInteger());
@@ -251,7 +266,8 @@ public class RecommendationService {
 
         String recommendation = toRecommendation(finalScore);
         String nuance = toRecommendationNuance(recommendation, finalScore);
-        String reason = buildReason(techResult, avgSentiment);
+        Double materialNewsScore = strongestRecentNewsScore(ticker, today);
+        String reason = buildReason(techResult, avgSentiment, sentimentOutcome.fallbackUsed(), materialNewsScore == null);
 
         saveRecommendation(stock, today, techResult.getTechnicalScore(),
                 avgSentiment, sentimentOutcome.fallbackUsed(), finalScore, techResult.getRiseProbability(),
@@ -264,7 +280,8 @@ public class RecommendationService {
                 technicalAnalysisService.volatility60(prices),
                 technicalAnalysisService.high52wGap(prices),
                 stock.getIssuance252(),
-                strongestRecentNewsScore(ticker, today),
+                materialNewsScore,
+                prices.isEmpty() ? null : prices.get(prices.size() - 1).getTradeDate(),
                 recommendation, nuance, reason);
     }
 
@@ -469,9 +486,12 @@ public class RecommendationService {
         return diff > 0 ? "SLIGHTLY_POSITIVE" : "SLIGHTLY_NEGATIVE";
     }
 
-    private String buildReason(TechnicalIndicatorResult tech, double avgSentiment) {
+    private String buildReason(TechnicalIndicatorResult tech, double avgSentiment, boolean fallback, boolean noNews) {
         String sentimentDesc;
-        if (avgSentiment > 0.3)       sentimentDesc = "최근 뉴스 흐름은 긍정적입니다.";
+        // 감성 0은 이 두 경우 측정값이 아니라 채운 값이라 "중립적"이라고 쓰지 않는다 (Recommendation.sentimentStatus와 같은 기준)
+        if (fallback)                 sentimentDesc = "뉴스는 일시적으로 분석하지 못했습니다.";
+        else if (noNews)              sentimentDesc = "최근 수집된 뉴스가 없습니다.";
+        else if (avgSentiment > 0.3)       sentimentDesc = "최근 뉴스 흐름은 긍정적입니다.";
         else if (avgSentiment < -0.3) sentimentDesc = "최근 뉴스 흐름은 부정적입니다.";
         else                          sentimentDesc = "최근 뉴스 흐름은 중립적입니다.";
         return tech.getTechnicalReason() + " " + sentimentDesc;
@@ -486,6 +506,7 @@ public class RecommendationService {
                                     Integer notableFallHorizonDays, Double notableFallHorizonProbability,
                                     String notableFallHorizonApproxDate, Double momentum12m,
                                     Double vol60, Double high52wGap, Double issuance252, Double materialNewsScore,
+                                    LocalDate priceDate,
                                     String recommendation, String recommendationNuance, String reason) {
         Recommendation entity = recommendationRepository
                 .findHistoryByTicker(stock.getTicker())
@@ -502,6 +523,7 @@ public class RecommendationService {
         entity.setSentimentScore(round2(sentimentScore));
         entity.setSentimentDataQuality(sentimentFallbackUsed ? "FALLBACK" : "OK");
         entity.setFinalScore(round2(finalScore));
+        entity.setPriceDate(priceDate);
         entity.setRiseProbability(round2(riseProbability));
         entity.setProbabilitySource(probabilitySource);
         entity.setProbabilityHorizonDays(probabilityHorizonDays);
