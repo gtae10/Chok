@@ -407,6 +407,7 @@ public class RecommendationService {
                 NewsSentiment entity = new NewsSentiment();
                 entity.setTicker(stock.getTicker());
                 entity.setNewsDate(article.getDate());
+                entity.setPublishedAt(article.getPublishedAt());
                 entity.setHeadline(article.getHeadline());
                 entity.setUrl(article.getUrl());
                 entity.setSentimentScore(sentiment.getScore());
