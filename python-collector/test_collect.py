@@ -6,7 +6,7 @@ import numpy as np
 import pandas as pd
 
 import experiment_dart_events
-from collect import KST, compute_issuance, confirmed_until, needs_full_refetch, tag_event, update_dart_events
+from collect import KST, compute_issuance, confirmed_until, fill_missing_ohl, needs_full_refetch, tag_event, update_dart_events
 
 
 def frame(code, marcap):
@@ -22,6 +22,10 @@ if __name__ == "__main__":
     assert not needs_full_refetch(closes, {d10: 100, d11: 102})
     assert not needs_full_refetch(closes, {d10: 100})          # 12-11은 아직 저장 전
     assert needs_full_refetch(closes, {d10: 50, d11: 102})     # 분할 등으로 과거 종가가 달라짐
+    halted = fill_missing_ohl(pd.DataFrame({"Open": [0, 10, np.nan], "High": [0, 12, 11], "Low": [0, 9, 9],
+                                            "Close": [918, 11, 10], "Volume": [0, 5, np.nan]}))
+    assert halted["Low"].tolist() == [918, 9, 9] and halted["Open"].tolist() == [918, 10, 10]   # 정지일·빈 칸은 종가
+    assert halted["Volume"].tolist() == [0, 5, 0]
 
     # DART 태그 묶음: 정정·자회사 공시 제외, 소각은 취득과 묶고 EB는 희석 쪽 (PROJECT_PLAN D21)
     assert tag_event("주요사항보고서(자기주식취득결정)") == "buyback"

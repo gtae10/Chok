@@ -114,6 +114,19 @@ class SentimentAccuracyRegressionTest {
 
     // PromptInjectionRegressionTest도 같은 실제 서비스를 쓴다
     static SentimentAnalysisService buildRealService() throws IOException {
+        AppProperties appProperties = realProperties();
+        return new SentimentAnalysisService(buildRealProviders(appProperties), appProperties);
+    }
+
+    public static Map<String, LlmProvider> buildRealProviders(AppProperties appProperties) {
+        WebClient webClient = WebClient.builder().build();
+        return Map.of(
+                "openai", new OpenAiProvider(webClient, appProperties),
+                "anthropic", new AnthropicProvider(webClient, appProperties)
+        );
+    }
+
+    public static AppProperties realProperties() throws IOException {
         Properties props = new Properties();
         try (InputStream is = SentimentAccuracyRegressionTest.class.getClassLoader().getResourceAsStream("application.properties")) {
             if (is == null) {
@@ -141,13 +154,6 @@ class SentimentAccuracyRegressionTest {
         anthropic.setModel(props.getProperty("chok.anthropic.model"));
         anthropic.setBaseUrl(props.getProperty("chok.anthropic.base-url"));
         appProperties.setAnthropic(anthropic);
-
-        WebClient webClient = WebClient.builder().build();
-        Map<String, LlmProvider> providers = Map.of(
-                "openai", new OpenAiProvider(webClient, appProperties),
-                "anthropic", new AnthropicProvider(webClient, appProperties)
-        );
-
-        return new SentimentAnalysisService(providers, appProperties);
+        return appProperties;
     }
 }

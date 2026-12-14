@@ -183,7 +183,7 @@ public class RecommendationController {
             @RequestParam(defaultValue = "0") int page,
             @RequestParam(defaultValue = "30") int size) {
         int lookbackDays = appProperties.getAnalysis().getNewsLookbackDays();
-        LocalDate fromDate = LocalDate.now().minusDays(Math.max(lookbackDays, 1));
+        LocalDate fromDate = RecommendationService.tradingDaysBefore(LocalDate.now(), Math.max(lookbackDays, 1));
         int pageSize = Math.min(Math.max(size, 1), 100); // 방어적으로 상한선
         List<NewsSentiment> news = newsSentimentRepository.findByTickerSince(
                 ticker, fromDate, PageRequest.of(Math.max(page, 0), pageSize));

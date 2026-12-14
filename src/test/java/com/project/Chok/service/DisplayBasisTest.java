@@ -46,6 +46,16 @@ class DisplayBasisTest {
     }
 
     @Test
+    void news_window_counts_trading_days() {
+        // 목요일: 거래일 3개 전 = 월요일 (달력 3일과 같음)
+        assertThat(RecommendationService.tradingDaysBefore(d("2026-12-10"), 3)).isEqualTo(d("2026-12-07"));
+        // 월요일: 금·목·수 → 수요일 (달력 3일이면 금요일까지만 봤다)
+        assertThat(RecommendationService.tradingDaysBefore(d("2026-12-14"), 3)).isEqualTo(d("2026-12-09"));
+        // 2027-01-04(Mon): 12-31·1-1 휴장을 건너뛰어 12-30, 12-29, 12-28
+        assertThat(RecommendationService.tradingDaysBefore(d("2027-01-04"), 3)).isEqualTo(d("2026-12-28"));
+    }
+
+    @Test
     void sentiment_status_three_ways() {
         assertThat(rec("OK", 0.4, "2026-12-11").sentimentStatus()).isEqualTo("ANALYZED");
         assertThat(rec("OK", 0.0, "2026-12-11").sentimentStatus()).isEqualTo("ANALYZED");   // 분석했더니 0점

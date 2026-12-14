@@ -89,6 +89,14 @@ def needs_full_refetch(fetched_close: pd.Series, stored: dict) -> bool:
     return any(d.date() in stored and stored[d.date()] != int(c) for d, c in fetched_close.items())
 
 
+def fill_missing_ohl(df):
+    df = df.copy()
+    for col in ("Open", "High", "Low"):
+        if col in df:
+            df[col] = df[col].where(df[col] > 0, df["Close"])
+    return df.fillna({"Volume": 0})
+
+
 def fetch_price_history(stock):
     """단일 종목 가격 수집 (ThreadPoolExecutor에서 호출)"""
     ticker = stock["ticker"]
@@ -109,10 +117,10 @@ def fetch_price_history(stock):
         logger.warning(f"{ticker}: 가격 데이터 없음")
         return ticker, False
 
-    # 결측 한 칸이 int(NaN) 예외로 번져 100종목 수집 전체가 실패하지 않도록 - 종가 없는 날은 버리고
-    # 나머지 결측은 0 (거래정지일 시가/고가/저가가 원래 0으로 들어오는 것과 같은 취급)
-    df = df.dropna(subset=["Close"]).fillna(0)
-    df = df[df["Close"] > 0]  # 종가 0은 가격이 아니라 빈 값
+    # 종가 없는 날은 버린다(종가 0도 가격이 아니라 빈 값). 시가/고가/저가가 비거나 0인 날(KRX는 거래정지일에 0을 준다)은
+    # 체결이 없던 날이라 종가로 채운다 - 0으로 두면 상세 화면 "기간 최저가"가 0원이 된다
+    df = fill_missing_ohl(df.dropna(subset=["Close"]))
+    df = df[df["Close"] > 0]
     df = df[df.index < confirmed_until()]
 
     rows = []
