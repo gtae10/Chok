@@ -26,6 +26,7 @@ import os
 
 import numpy as np
 import pandas as pd
+import krx_guard  # noqa: F401 - pykrx import 전에 걸어야 로그인 요청도 보호된다
 from pykrx import stock
 
 from train_model import load_pit_price_history

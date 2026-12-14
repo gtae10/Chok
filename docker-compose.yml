@@ -68,6 +68,7 @@ services:
       # python-collector가 직접 읽는 키 (시세·공매도 = KRX 로그인, 공시 = OpenDART)
       KRX_ID: ${KRX_ID:-}
       KRX_PW: ${KRX_PW:-}
+      CHOK_KRX_OFFLINE: ${CHOK_KRX_OFFLINE:-}   # 1이면 KRX 요청 안 보냄 (확인용 실행)
       DART_API_KEY: ${DART_API_KEY:-}
       # 여러 컴퓨터가 같은 DB를 볼 때 자동 수집·분석은 한 곳에서만 켠다 (중복 실행·데드락 방지).
       # 켜는 컴퓨터의 .env 에만 CHOK_SCHEDULER_ENABLED=true 를 적는다.

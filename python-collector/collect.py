@@ -8,6 +8,7 @@ import FinanceDataReader as fdr
 import numpy as np
 import pandas as pd
 import config
+import krx_guard
 from db import upsert_stock, last_top_n_stocks, stored_closes, insert_price_rows, upsert_market_indicator_rows, update_issuance_rows, update_dart_rows, upsert_short_rows, max_short_trade_date
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s [%(levelname)s] %(message)s")
@@ -323,6 +324,9 @@ def fetch_short_balance(tickers):
     if not (os.environ.get("KRX_ID") and os.environ.get("KRX_PW")):
         logger.warning("KRX_ID / KRX_PW 환경변수가 없어 공매도 잔고 수집을 건너뜁니다.")
         return 0
+    if krx_guard.offline_reason():
+        logger.error(f"공매도 잔고 수집 건너뜀: {krx_guard.offline_reason()}")
+        return 0
     from pykrx import stock  # 로그인 정보가 있을 때만 불러온다
     logging.getLogger().addFilter(_drop_pykrx_root_logs)
 
@@ -362,9 +366,16 @@ def run():
         processed = 0
         total = len(top_stocks)
 
-        # 병렬로 가격 데이터 수집 - KRX는 10개 동시로 수백 건을 보내면 차단한다(2026-12-13, D27)
-        with ThreadPoolExecutor(max_workers=4) as executor:
-            futures = {executor.submit(fetch_price_history, s): s for s in top_stocks}
+        # 병렬로 가격 데이터 수집 - KRX는 10개 동시로 수백 건을 보내면 차단한다(2026-12-13, D27).
+        # 동시 2개·간격 0.3초는 krx_guard가 지킨다. 차단 표시가 있으면 시세는 건너뛴다(요청 없이 100건 실패만 쌓이지 않게)
+        reason = krx_guard.offline_reason()
+        if reason:
+            logger.error(f"KRX 시세 수집 건너뜀: {reason}")
+            top_stocks_for_price = []
+        else:
+            top_stocks_for_price = top_stocks
+        with ThreadPoolExecutor(max_workers=2) as executor:
+            futures = {executor.submit(fetch_price_history, s): s for s in top_stocks_for_price}
             for i, future in enumerate(as_completed(futures), 1):
                 ticker, success = future.result()
                 if success:

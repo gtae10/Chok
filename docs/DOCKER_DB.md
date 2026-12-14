@@ -20,6 +20,14 @@ KRX·DART 키는 `.env`에서 넘긴다.
 PC에서 직접 돌리는 파이썬 스크립트(`evaluate_tags.py` 등)는 도커 MySQL의 포트 3307로 붙는다. 환경변수는 `DB_PORT=3307`, `DB_PASSWORD=<MYSQL_ROOT_PASSWORD>`로 준다.
 로컬 MySQL80 서비스는 2026-12-14에 멈추고 시작 유형을 수동으로 바꿨다. 지우지는 않았다.
 
+## KRX 차단 대비
+
+`python-collector/krx_guard.py`가 KRX 요청을 모두 감싼다. 결정 기록은 PROJECT_PLAN D35에 있다.
+
+- 차단 페이지를 보면 `python-collector/data/krx_blocked_until.txt`에 24시간 뒤 시각을 적는다. 그때까지 시세, 공매도, 기관 수급 수집은 요청 없이 건너뛴다. 이때 실행은 실패(종료 코드 1)로 남는다.
+- 차단이 일찍 풀렸으면 그 파일을 지우면 다음 실행부터 다시 받는다.
+- 확인용 실행에서는 `CHOK_KRX_OFFLINE=1`을 줘서 KRX 요청을 보내지 않는다. pykrx는 import만 해도 로그인한다.
+
 ## 규칙
 
 1. **수집은 한 번에 한 PC에서만 돌린다.** 태그 기록(`tag_snapshots`)은 분석을 돌린 날만 쌓이고, 소급해서 채우지 않는다.
