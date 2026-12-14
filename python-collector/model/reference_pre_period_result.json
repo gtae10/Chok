@@ -1,0 +1,321 @@
+{
+ "note": "참고치 - 태그 정의(2026-09-30) 전 기간을 v1 규칙으로 다시 계산. 실전 판정에 섞지 않는다",
+ "period": [
+  "2026-07-02",
+  "2026-09-29"
+ ],
+ "tradingDays": 14,
+ "reference": {
+  "5": {
+   "MOMENTUM_TOP20": {
+    "events": 298,
+    "dates": 14,
+    "allDatesMean": -0.005,
+    "windows": 6,
+    "windowMean": -0.025,
+    "windowsExpectedSign": 3,
+    "verdict": "불통과"
+   },
+   "LOW_VOL20": {
+    "events": 298,
+    "dates": 14,
+    "allDatesMean": 0.0081,
+    "windows": 6,
+    "windowMean": 0.0304,
+    "windowsExpectedSign": 3,
+    "verdict": "불통과"
+   },
+   "ISSUANCE_UP": {
+    "events": 155,
+    "dates": 14,
+    "allDatesMean": -0.0109,
+    "windows": 6,
+    "windowMean": -0.013,
+    "windowsExpectedSign": 3,
+    "verdict": "불통과"
+   },
+   "BUYBACK": {
+    "events": 324,
+    "dates": 14,
+    "allDatesMean": -0.0016,
+    "windows": 6,
+    "windowMean": 0.0097,
+    "windowsExpectedSign": 2,
+    "verdict": "불통과"
+   },
+   "NEWS_POS": {
+    "events": 26,
+    "dates": 8,
+    "allDatesMean": -0.0074,
+    "windows": 3,
+    "windowMean": -0.0049,
+    "windowsExpectedSign": 1,
+    "verdict": "창 부족"
+   },
+   "NEWS_NEG": {
+    "events": 8,
+    "dates": 4,
+    "allDatesMean": -0.015,
+    "windows": 2,
+    "windowMean": -0.0177,
+    "windowsExpectedSign": 2,
+    "verdict": "창 부족"
+   },
+   "BREAKOUT_52W": {
+    "events": 14,
+    "dates": 7,
+    "allDatesMean": -0.0221,
+    "windows": 5,
+    "windowMean": -0.0246,
+    "windowsExpectedSign": 1,
+    "verdict": "창 부족"
+   },
+   "DART_BUYBACK": {
+    "events": 62,
+    "dates": 14,
+    "allDatesMean": 0.002,
+    "windows": 6,
+    "windowMean": -0.0022,
+    "windowsExpectedSign": 2,
+    "verdict": "불통과"
+   },
+   "DART_DILUTION": {
+    "events": 41,
+    "dates": 14,
+    "allDatesMean": -0.0183,
+    "windows": 6,
+    "windowMean": -0.023,
+    "windowsExpectedSign": 6,
+    "verdict": "통과"
+   }
+  },
+  "20": {
+   "MOMENTUM_TOP20": {
+    "events": 298,
+    "dates": 14,
+    "allDatesMean": -0.0355,
+    "windows": 2,
+    "windowMean": -0.02,
+    "windowsExpectedSign": 1,
+    "verdict": "창 부족"
+   },
+   "LOW_VOL20": {
+    "events": 298,
+    "dates": 14,
+    "allDatesMean": 0.0375,
+    "windows": 2,
+    "windowMean": 0.0431,
+    "windowsExpectedSign": 1,
+    "verdict": "창 부족"
+   },
+   "ISSUANCE_UP": {
+    "events": 155,
+    "dates": 14,
+    "allDatesMean": -0.0142,
+    "windows": 2,
+    "windowMean": -0.0366,
+    "windowsExpectedSign": 1,
+    "verdict": "창 부족"
+   },
+   "BUYBACK": {
+    "events": 324,
+    "dates": 14,
+    "allDatesMean": -0.0061,
+    "windows": 2,
+    "windowMean": 0.0084,
+    "windowsExpectedSign": 1,
+    "verdict": "창 부족"
+   },
+   "NEWS_POS": {
+    "events": 26,
+    "dates": 8,
+    "allDatesMean": -0.0792,
+    "windows": 1,
+    "windowMean": -0.0825,
+    "windowsExpectedSign": 0,
+    "verdict": "창 부족"
+   },
+   "NEWS_NEG": {
+    "events": 8,
+    "dates": 4,
+    "allDatesMean": 0.0711,
+    "windows": 1,
+    "windowMean": 0.1041,
+    "windowsExpectedSign": 0,
+    "verdict": "창 부족"
+   },
+   "BREAKOUT_52W": {
+    "events": 14,
+    "dates": 7,
+    "allDatesMean": 0.029,
+    "windows": 2,
+    "windowMean": -0.0023,
+    "windowsExpectedSign": 1,
+    "verdict": "창 부족"
+   },
+   "DART_BUYBACK": {
+    "events": 62,
+    "dates": 14,
+    "allDatesMean": -0.0217,
+    "windows": 2,
+    "windowMean": -0.0244,
+    "windowsExpectedSign": 0,
+    "verdict": "창 부족"
+   },
+   "DART_DILUTION": {
+    "events": 41,
+    "dates": 14,
+    "allDatesMean": -0.0412,
+    "windows": 2,
+    "windowMean": -0.0864,
+    "windowsExpectedSign": 2,
+    "verdict": "창 부족"
+   }
+  },
+  "50": {
+   "MOMENTUM_TOP20": {
+    "events": 298,
+    "dates": 14,
+    "allDatesMean": -0.0721,
+    "windows": 2,
+    "windowMean": -0.1203,
+    "windowsExpectedSign": 0,
+    "verdict": "창 부족"
+   },
+   "LOW_VOL20": {
+    "events": 298,
+    "dates": 14,
+    "allDatesMean": 0.0821,
+    "windows": 2,
+    "windowMean": 0.1103,
+    "windowsExpectedSign": 2,
+    "verdict": "창 부족"
+   },
+   "ISSUANCE_UP": {
+    "events": 155,
+    "dates": 14,
+    "allDatesMean": -0.06,
+    "windows": 2,
+    "windowMean": -0.0478,
+    "windowsExpectedSign": 2,
+    "verdict": "창 부족"
+   },
+   "BUYBACK": {
+    "events": 324,
+    "dates": 14,
+    "allDatesMean": 0.0133,
+    "windows": 2,
+    "windowMean": 0.0316,
+    "windowsExpectedSign": 2,
+    "verdict": "창 부족"
+   },
+   "NEWS_POS": {
+    "events": 26,
+    "dates": 8,
+    "allDatesMean": -0.0198,
+    "windows": 1,
+    "windowMean": -0.093,
+    "windowsExpectedSign": 0,
+    "verdict": "창 부족"
+   },
+   "NEWS_NEG": {
+    "events": 8,
+    "dates": 4,
+    "allDatesMean": 0.0486,
+    "windows": 1,
+    "windowMean": 0.0195,
+    "windowsExpectedSign": 0,
+    "verdict": "창 부족"
+   },
+   "BREAKOUT_52W": {
+    "events": 14,
+    "dates": 7,
+    "allDatesMean": 0.0212,
+    "windows": 1,
+    "windowMean": 0.0082,
+    "windowsExpectedSign": 1,
+    "verdict": "창 부족"
+   },
+   "DART_BUYBACK": {
+    "events": 62,
+    "dates": 14,
+    "allDatesMean": -0.0018,
+    "windows": 2,
+    "windowMean": -0.0649,
+    "windowsExpectedSign": 0,
+    "verdict": "창 부족"
+   },
+   "DART_DILUTION": {
+    "events": 41,
+    "dates": 14,
+    "allDatesMean": -0.0149,
+    "windows": 2,
+    "windowMean": -0.0368,
+    "windowsExpectedSign": 2,
+    "verdict": "창 부족"
+   }
+  }
+ },
+ "referenceNewsSameDayEntry": {
+  "5": {
+   "NEWS_POS": {
+    "events": 26,
+    "dates": 8,
+    "allDatesMean": 0.0057,
+    "windows": 3,
+    "windowMean": 0.0096,
+    "windowsExpectedSign": 2,
+    "verdict": "창 부족"
+   },
+   "NEWS_NEG": {
+    "events": 8,
+    "dates": 4,
+    "allDatesMean": -0.03,
+    "windows": 2,
+    "windowMean": -0.0423,
+    "windowsExpectedSign": 2,
+    "verdict": "창 부족"
+   }
+  },
+  "20": {
+   "NEWS_POS": {
+    "events": 26,
+    "dates": 8,
+    "allDatesMean": -0.0752,
+    "windows": 1,
+    "windowMean": -0.0751,
+    "windowsExpectedSign": 0,
+    "verdict": "창 부족"
+   },
+   "NEWS_NEG": {
+    "events": 8,
+    "dates": 4,
+    "allDatesMean": 0.0704,
+    "windows": 1,
+    "windowMean": 0.0623,
+    "windowsExpectedSign": 0,
+    "verdict": "창 부족"
+   }
+  },
+  "50": {
+   "NEWS_POS": {
+    "events": 26,
+    "dates": 8,
+    "allDatesMean": -0.0191,
+    "windows": 1,
+    "windowMean": -0.1132,
+    "windowsExpectedSign": 0,
+    "verdict": "창 부족"
+   },
+   "NEWS_NEG": {
+    "events": 8,
+    "dates": 4,
+    "allDatesMean": 0.051,
+    "windows": 1,
+    "windowMean": 0.0186,
+    "windowsExpectedSign": 0,
+    "verdict": "창 부족"
+   }
+  }
+ }
+}

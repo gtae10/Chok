@@ -5,6 +5,7 @@ evaluate_tags.py — 태그별 시장 대비 성과 집계 (C1). 태그 정의·
   backtest : marcap PIT(날짜별 시총 상위 N)에서 태그를 과거 날짜마다 다시 계산한 결과 - 1차 필터.
              뉴스 태그는 과거 뉴스를 소급 수집할 수 없어 제외된다.
   live     : tag_snapshots(분석 때마다 실제 화면에 붙은 태그) + price_history - 최종 판정.
+             뉴스 태그는 다음 거래일 종가 진입(D34). 같은 날 진입 값은 liveNewsSameDayEntry에 비교용으로만.
 
 성과 = 태그 종목의 h영업일 뒤 수익률 - 그날 분석 종목 전체의 평균 ("시장 대비").
   중앙값이 아니라 평균 대비인 이유: 수익률은 오른쪽 꼬리가 길어 "수익률 - 중앙값"의 평균은 아무 종목
@@ -52,6 +53,9 @@ MIN_ABS_EXCESS = {5: 0.005, 20: 0.01, 50: 0.02}  # 창 평균 초과수익 크�
 TOP_SHARE = 0.2
 ISSUANCE_THRESHOLD = 0.02
 DART_WINDOW_DAYS = 20  # 접수일 다음 거래일 = 1일째 ~ 20일째
+# 18:30 분석은 장 마감(15:30) 뒤 기사까지 본다 - 그날 종가 진입이면 미래 정보가 섞여 다음 거래일 종가로 진입 (D34)
+NEWS_TAGS = ("NEWS_POS", "NEWS_NEG")
+NEWS_ENTRY_LAG = 1
 
 
 def top_share_mask(values: pd.Series, share: float) -> pd.Series:
@@ -80,9 +84,10 @@ def tags_for_day(day: pd.DataFrame) -> pd.DataFrame:
                       for tag, m in masks.items()], ignore_index=True)
 
 
-def excess_returns(close: pd.DataFrame, universe: dict, h: int) -> pd.DataFrame:
-    """close: 날짜 x 종목 종가(거래일 행). 그날 유니버스 평균 대비 h영업일 초과수익 (date, ticker, excess)."""
-    fwd = close.shift(-h) / close - 1
+def excess_returns(close: pd.DataFrame, universe: dict, h: int, lag: int = 0) -> pd.DataFrame:
+    """close: 날짜 x 종목 종가(거래일 행). 그날 유니버스 평균 대비 h영업일 초과수익 (date, ticker, excess).
+    lag: 진입을 기록일 종가가 아니라 lag거래일 뒤 종가로 미룬다 (뉴스 태그 = 1, D34)."""
+    fwd = close.shift(-h - lag) / close.shift(-lag) - 1
     rows = []
     for date, tickers in universe.items():
         if date not in fwd.index:
@@ -177,14 +182,15 @@ def backtest() -> dict:
     return {h: summarize(tag_rows, excess_returns(close, universe, h), close.index, h) for h in HORIZONS}
 
 
-def live() -> dict:
+def live() -> tuple:
+    """(판정용 결과, 뉴스 태그 같은 날 진입 참고치) - summarize_with_news_lag 참고."""
     with db.get_conn() as conn:
         tag_rows = pd.read_sql("SELECT snap_date AS trade_date, ticker, tag FROM tag_snapshots", conn)
         recs = pd.read_sql("SELECT rec_date AS trade_date, ticker FROM recommendations", conn)
         prices = pd.read_sql("SELECT ticker, trade_date, close_price FROM price_history", conn)
     if tag_rows.empty:
         log.info("live: tag_snapshots 기록 없음 - 분석이 한 번 이상 끝나야 쌓이기 시작한다")
-        return {}
+        return {}, {}
     for df in (tag_rows, recs, prices):
         df["trade_date"] = pd.to_datetime(df["trade_date"])
     close = prices.pivot(index="trade_date", columns="ticker", values="close_price").astype(float).sort_index()
@@ -193,7 +199,20 @@ def live() -> dict:
     universe = recs.groupby("trade_date")["ticker"].apply(set).to_dict()
     log.info("live: %s ~ %s, 태그 %d건", tag_rows["trade_date"].min().date(),
              tag_rows["trade_date"].max().date(), len(tag_rows))
-    return {h: summarize(tag_rows, excess_returns(close, universe, h), close.index, h) for h in HORIZONS}
+    return summarize_with_news_lag(tag_rows, close, universe)
+
+
+def summarize_with_news_lag(tag_rows: pd.DataFrame, close: pd.DataFrame, universe: dict):
+    """(판정용, 뉴스 태그 같은 날 진입 참고치). 뉴스 태그만 NEWS_ENTRY_LAG 거래일 뒤 종가 진입 (D34).
+    같은 날 진입 값은 D34 전 방식 - 판정엔 쓰지 않고 비교용으로만 남긴다."""
+    judged, same_day = {}, {}
+    for h in HORIZONS:
+        now = summarize(tag_rows, excess_returns(close, universe, h), close.index, h)
+        nxt = summarize(tag_rows[tag_rows["tag"].isin(NEWS_TAGS)],
+                        excess_returns(close, universe, h, lag=NEWS_ENTRY_LAG), close.index, h)
+        judged[h] = {t: (nxt[t] if t in NEWS_TAGS else s) for t, s in now.items()}
+        same_day[h] = {t: now[t] for t in NEWS_TAGS}
+    return judged, same_day
 
 
 # ── KS_TREND 실전 판정 (D17 사전 등록, 2026-11-10) ── 바꾸지 않는다
@@ -278,7 +297,7 @@ def main():
         result["backtest"] = backtest()
         print_table("backtest", result["backtest"])
     try:
-        result["live"] = live()
+        result["live"], result["liveNewsSameDayEntry"] = live()
         result["liveAt"] = datetime.datetime.now().astimezone().isoformat(timespec="seconds")  # 화면의 '집계 시각' - 실패하면 이전 값 유지
         print_table("live", result["live"])
     except Exception:  # DB 접속 정보(DB_USER/DB_PASSWORD) 없이 돌려도 backtest는 남긴다

@@ -57,4 +57,17 @@ if __name__ == "__main__":
         assert np.isnan(d["dart_buyback_days"].iloc[0])   # 1/2(금) 사건 전 NaN
         assert d["dart_buyback_days"].iloc[1] == 1 and d["dart_buyback_days"].iloc[21] == 21
         assert d["dart_dilution_days"].isna().all()                               # 정정 공시는 제외
+    # 뉴스 태그 진입 지연(D34): A가 기록일 다음 날에만 +10% 튀면 같은 날 진입 5일 수익엔 잡히고
+    # 다음 날 진입엔 안 잡힌다. 다른 태그는 같은 날 진입 그대로
+    cd = pd.bdate_range("2026-01-01", periods=12)
+    close = pd.DataFrame({"A": [100.0] + [110.0] * 11, **{f"Z{i}": 100.0 for i in range(9)}}, index=cd)
+    uni = {cd[0]: set(close.columns)}   # excess_returns는 그날 10종목 이상일 때만 센다
+    same = evaluate_tags.excess_returns(close, uni, 5)
+    nxt = evaluate_tags.excess_returns(close, uni, 5, lag=1)
+    assert round(same.set_index("ticker").loc["A", "excess"], 4) == 0.09      # 10% - 평균 1%
+    assert round(nxt.set_index("ticker").loc["A", "excess"], 4) == 0.0        # 진입 뒤엔 모두 그대로
+    rows = pd.DataFrame({"trade_date": cd[0], "ticker": "A", "tag": ["NEWS_POS", "MOMENTUM_TOP20"]})
+    judged, same_day = evaluate_tags.summarize_with_news_lag(rows, close, uni)
+    assert judged[5]["NEWS_POS"]["allDatesMean"] == 0.0 and same_day[5]["NEWS_POS"]["allDatesMean"] == 0.09
+    assert judged[5]["MOMENTUM_TOP20"]["allDatesMean"] == 0.09
     print("evaluate_tags self-check passed")

@@ -11,6 +11,7 @@ import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
 
 import java.time.LocalDate;
+import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
 import java.util.List;
@@ -47,6 +48,16 @@ public class NewsCollectorService {
         }
         log.warn("뉴스 따라잡기 {}페이지 상한 도달 (ticker={}, since={}) - 그 이전 기사는 빠짐", maxPages, ticker, since);
         return result;
+    }
+
+    /** 네이버 datetime "yyyyMMddHHmm"(KST) -> 발행 시각. 시각이 없거나 형식이 다르면 null (날짜는 따로 읽는다). */
+    static LocalDateTime parsePublishedAt(String raw) {
+        if (raw == null || raw.length() < 12) return null;
+        try {
+            return LocalDateTime.parse(raw.substring(0, 12), DateTimeFormatter.ofPattern("yyyyMMddHHmm"));
+        } catch (Exception e) {
+            return null;
+        }
     }
 
     /** 실패(HTTP 오류·응답 형식 변경)는 예외로 던진다 - 빈 리스트는 "뉴스 없음"만 뜻한다. */
@@ -98,7 +109,8 @@ public class NewsCollectorService {
                 }
 
                 articles.add(new NewsArticle(headline, fullUrl, date,
-                        org.jsoup.parser.Parser.unescapeEntities(item.path("body").asText(""), false)));
+                        org.jsoup.parser.Parser.unescapeEntities(item.path("body").asText(""), false),
+                        parsePublishedAt(item.path("datetime").asText())));
             }
         }
         if (badDate > 0) {
