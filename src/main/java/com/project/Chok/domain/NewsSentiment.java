@@ -39,6 +39,10 @@ public class NewsSentiment {
     // 따라잡기로 메운 기사 중 평소 실행이라면 안 봤을 것 - 보관만 하고 점수·태그 집계에서 뺀다 (기존 행은 null = 포함)
     private Boolean backfilled;
 
+    // 기사 발행 시각(KST). 장 마감 뒤 기사인지 가리려고 저장 (D34) - 2026-12-14 이전 행은 null
+    @Column(name = "published_at")
+    private LocalDateTime publishedAt;
+
     public Long getId() { return id; }
     public void setId(Long id) { this.id = id; }
 
@@ -68,4 +72,7 @@ public class NewsSentiment {
 
     public Boolean getBackfilled() { return backfilled; }
     public void setBackfilled(Boolean backfilled) { this.backfilled = backfilled; }
+
+    public LocalDateTime getPublishedAt() { return publishedAt; }
+    public void setPublishedAt(LocalDateTime publishedAt) { this.publishedAt = publishedAt; }
 }
