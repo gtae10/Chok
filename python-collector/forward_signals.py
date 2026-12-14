@@ -112,6 +112,10 @@ def fetch_inst_sum(tickers, days: pd.DatetimeIndex) -> dict:
     if not (os.environ.get("KRX_ID") and os.environ.get("KRX_PW")):
         log.warning("KRX_ID / KRX_PW 환경변수가 없어 inst20 기록을 건너뜁니다.")
         return {}
+    import krx_guard
+    if krx_guard.offline_reason():
+        log.error("inst20 기록 건너뜀: %s", krx_guard.offline_reason())
+        return {}
     from pykrx import stock
     want = days[-INST_DAYS:]
     out, fails = {}, 0
