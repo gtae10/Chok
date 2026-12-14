@@ -188,7 +188,9 @@ public class TagService {
         Map<String, Object> out = new LinkedHashMap<>();
         // 후보는 태그 기록과 무관(KS_TREND는 시장 지표) - 기록이 없어도 내보내고, 계산 실패가 보드 전체를 깨지 않게 한다
         List<MarketIndicator> kospi = marketIndicatorRepository.findByKospiCloseNotNullOrderByTradeDate();
-        out.put("calendarAsOf", kospi.isEmpty() ? null : kospi.get(kospi.size() - 1).getTradeDate().toString());
+        LocalDate calendarAsOf = kospi.isEmpty() ? null : kospi.get(kospi.size() - 1).getTradeDate();
+        out.put("calendarAsOf", calendarAsOf == null ? null : calendarAsOf.toString());
+        out.put("calendarMissedTradingDays", calendarAsOf == null ? 0 : RecommendationService.tradingDaysAfter(calendarAsOf, LocalDate.now()));
         try {
             out.put("candidates", candidates(kospi));
         } catch (Exception e) {
@@ -291,8 +293,11 @@ public class TagService {
     /** 시장 상태: KOSPI 종가와 MA200(그날 포함 최근 200거래일 평균). 200일 미만이면 빈 맵. */
     public Map<String, Object> marketState() {
         List<MarketIndicator> kospi = marketIndicatorRepository.findByKospiCloseNotNullOrderByTradeDate();
-        return marketState(kospi.stream().map(MarketIndicator::getTradeDate).toList(),
+        Map<String, Object> out = marketState(kospi.stream().map(MarketIndicator::getTradeDate).toList(),
                 kospi.stream().map(MarketIndicator::getKospiClose).toList());
+        if (!out.isEmpty()) out.put("missedTradingDays", RecommendationService.tradingDaysAfter(
+                kospi.get(kospi.size() - 1).getTradeDate(), LocalDate.now()));
+        return out;
     }
 
     public static Map<String, Object> marketState(List<LocalDate> dates, List<Double> closes) {

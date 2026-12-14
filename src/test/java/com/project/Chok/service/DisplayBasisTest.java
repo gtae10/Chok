@@ -46,6 +46,14 @@ class DisplayBasisTest {
     }
 
     @Test
+    void missed_trading_days_skip_weekends_and_krx_holidays() {
+        assertThat(RecommendationService.tradingDaysAfter(d("2026-12-11"), d("2026-12-14"))).isEqualTo(1);   // 금 → 월
+        assertThat(RecommendationService.tradingDaysAfter(d("2026-12-11"), d("2026-12-11"))).isZero();
+        // 12-24 → 2027-01-04: 25일·31일·1일 휴장, 주말 제외 = 12-28, 29, 30, 1-4
+        assertThat(RecommendationService.tradingDaysAfter(d("2026-12-24"), d("2027-01-04"))).isEqualTo(4);
+    }
+
+    @Test
     void news_window_counts_trading_days() {
         // 목요일: 거래일 3개 전 = 월요일 (달력 3일과 같음)
         assertThat(RecommendationService.tradingDaysBefore(d("2026-12-10"), 3)).isEqualTo(d("2026-12-07"));

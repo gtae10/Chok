@@ -111,17 +111,12 @@ function sentimentStatusTag(item, long) {
 function fmtNum(v) { return Math.round(v).toLocaleString("ko-KR"); }
 function fmtSignedPct(v) { return (v > 0 ? "+" : "") + Number(v).toFixed(1) + "%"; }
 
-// iso 날짜가 오늘(KST)보다 평일 3일 넘게 지났으면 지난 달력 일수, 아니면 0 (오래된 데이터 표시용)
-function staleDays(iso) {
+// iso 날짜 이후 지나간 거래일(missed, 서버가 KRX 휴장일까지 계산)이 3일을 넘으면 지난 달력 일수, 아니면 0 (오래된 데이터 표시용)
+function staleDays(iso, missed) {
     const from = Date.parse(iso + "T00:00:00Z");
-    if (isNaN(from)) return 0;
+    if (isNaN(from) || !(missed > 3)) return 0;
     const today = Date.parse(new Date(Date.now() + 9 * 3600000).toISOString().slice(0, 10) + "T00:00:00Z");
-    let weekdays = 0;
-    for (let t = from + 86400000; t <= today; t += 86400000) {
-        const w = new Date(t).getUTCDay();
-        if (w !== 0 && w !== 6) weekdays++;
-    }
-    return weekdays > 3 ? Math.round((today - from) / 86400000) : 0;
+    return Math.round((today - from) / 86400000);
 }
 
 // 코스피 200일선 규칙 2회차 실험 결과 — 시장 줄 말풍선(브리핑·상세)과 실전 성과 후보 카드가 같이 쓴다
@@ -139,7 +134,7 @@ async function loadMarketLine(el) {
         const m = await res.json();
         if (!m || m.close == null) text = "시장 데이터 부족(200거래일 미만)";
         else {
-            const old = staleDays(m.asOf);
+            const old = staleDays(m.asOf, m.missedTradingDays);
             text = "시장(코스피) " + fmtDay(m.asOf, true) + " 종가 " + fmtNum(m.close) + " · 200일선 " + fmtNum(m.ma200) + " " +
                 (m.above ? "위" : "아래") + " (" + fmtSignedPct(m.gapPct) + ")" +
                 (old ? " (데이터 " + old + "일 전 · 판정 생략)" : " → 200일선 규칙(실험)상 신규 매수 " + (m.above ? "가능" : "쉬기")) +

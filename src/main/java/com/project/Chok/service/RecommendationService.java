@@ -207,15 +207,17 @@ public class RecommendationService {
         LocalDate latestPriceDate = priceHistoryRepository.findLatestTradeDateAcrossAll();
         if (latestPriceDate == null) return null;
 
-        long staleDays = latestPriceDate.datesUntil(today.plusDays(1))
-                .skip(1)
-                .filter(RecommendationService::isTradingDay)
-                .count();
+        long staleDays = tradingDaysAfter(latestPriceDate, today);
         if (staleDays < STALE_PRICE_WARNING_DAYS) return null;
 
         return String.format(
                 "가격 데이터가 %d거래일 전(%s) 것입니다. 먼저 시세 수집을 하는 것을 권장합니다.",
                 staleDays, latestPriceDate);
+    }
+
+    /** from 다음 날부터 today까지 거래일 수 - 데이터가 몇 거래일 밀렸는지. 화면 밀림 표시(JS)도 이 값을 받아 쓴다. */
+    public static long tradingDaysAfter(LocalDate from, LocalDate today) {
+        return from.datesUntil(today.plusDays(1)).skip(1).filter(RecommendationService::isTradingDay).count();
     }
 
     /** 주말·KRX 휴장일이 아니면 거래일. TagService의 거래일 계산도 이걸 쓴다. */

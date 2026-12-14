@@ -60,10 +60,10 @@ function ksLiveRows(ks, needWindows) {
 }
 
 // list: 후보 배열(null = 서버 계산 실패), calendarAsOf: 거래일 달력 마지막 날
-function renderCandidates(list, calendarAsOf, ksLive) {
+function renderCandidates(list, calendarAsOf, missed, ksLive) {
     if (list === null) return '<h3 class="cand-head">검증 중 후보</h3><div class="empty-state">후보 정보를 불러오지 못했습니다.</div>';
     if (!Array.isArray(list) || list.length === 0) return "";
-    const old = calendarAsOf ? staleDays(calendarAsOf) : 0;
+    const old = calendarAsOf ? staleDays(calendarAsOf, missed) : 0;
     const cards = list.filter(function(c) { return CANDIDATE_META[c.key]; }).map(function(c) {
         const m = CANDIDATE_META[c.key];
         const rows = (c.horizons || []).map(function(h) {
@@ -96,7 +96,7 @@ function renderCandidates(list, calendarAsOf, ksLive) {
         root.innerHTML = '<div class="empty-state">보드를 불러오지 못했습니다(네트워크 오류).</div>';
         return;
     }
-    const cand = renderCandidates(b.candidates, b.calendarAsOf, b.ksTrendLive);
+    const cand = renderCandidates(b.candidates, b.calendarAsOf, b.calendarMissedTradingDays, b.ksTrendLive);
     if (!b.firstDate) {
         root.innerHTML = '<div class="empty-state">아직 태그 기록이 없습니다. 대시보드에서 ② 분석 실행을 한 번 돌리면 그날 태그가 기록됩니다.</div>' + cand;
         return;
