@@ -12,8 +12,11 @@ RUN gradle bootJar --no-daemon -x test
 FROM eclipse-temurin:17-jre-jammy
 WORKDIR /app
 
+# 스케줄(08:30·18:30)과 "오늘" 계산이 KST 기준이라 컨테이너 시간대를 맞춘다 (기본 UTC면 9시간 어긋남)
+ENV TZ=Asia/Seoul
 RUN apt-get update && apt-get install -y --no-install-recommends \
-        python3 python3-venv python3-pip \
+        python3 python3-venv python3-pip tzdata \
+    && ln -snf /usr/share/zoneinfo/$TZ /etc/localtime && echo $TZ > /etc/timezone \
     && rm -rf /var/lib/apt/lists/*
 
 COPY python-collector/ ./python-collector/

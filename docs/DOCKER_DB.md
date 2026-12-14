@@ -1,0 +1,59 @@
+# 운영: 도커 MySQL + 로컬 백업
+
+2026-12-14부터 운영 DB는 **도커 MySQL(`chok-mysql`, 볼륨 `chok-mysql-data`)** 이다.
+로컬 MySQL80 서비스와 Aiven(클라우드)은 쓰지 않는다. Aiven은 2026-12-14에 삭제했다.
+
+## 자동 실행
+
+작업 스케줄러 `Chok Server`가 08:30·18:30에 `scripts\run-once-docker.ps1`를 실행한다.
+
+1. `docker compose --profile local-db up -d --build`: MySQL과 웹 화면(8080)을 띄우고 이미지를 갱신한다.
+2. `docker compose ... run --rm --no-deps app --run-once`: 수집·분석을 한 번 돌리고 끝난다.
+3. `scripts\backup-db.ps1`: 덤프를 `backup\chok-YYYYMMDD-HHmm.sql.gz`로 저장하고 최근 7개만 남긴다.
+
+로그는 `logs\run-docker.out`(스크립트), `logs\chok.log`(앱)에 남는다.
+종료 코드는 0이면 성공, 1이면 수집·분석 실패, 2면 백업 실패다.
+`backup\`은 OneDrive 안이라 클라우드에도 사본이 남는다.
+
+설정은 `src/main/resources/application.properties`를 컨테이너에 읽기 전용으로 붙여 쓴다(API 키, `ddl-auto=update`).
+KRX·DART 키는 `.env`에서 넘긴다.
+PC에서 직접 돌리는 파이썬 스크립트(`evaluate_tags.py` 등)는 도커 MySQL의 포트 3307로 붙는다. 환경변수는 `DB_PORT=3307`, `DB_PASSWORD=<MYSQL_ROOT_PASSWORD>`로 준다.
+로컬 MySQL80 서비스는 2026-12-14에 멈추고 시작 유형을 수동으로 바꿨다. 지우지는 않았다.
+
+## 규칙
+
+1. **수집은 한 번에 한 PC에서만 돌린다.** 태그 기록(`tag_snapshots`)은 분석을 돌린 날만 쌓이고, 소급해서 채우지 않는다.
+2. **`.env`와 `backup\`은 git에 올리지 않는다.**
+
+## 다른 PC에서 쓰기
+
+1. Docker Desktop을 설치하고 저장소를 받는다. `application.properties`와 `.env`는 따로 복사한다.
+2. `docker compose --profile local-db up -d --build`를 실행한다. 볼륨이 비어 있을 때 한 번만, OneDrive로 동기화된 `backup\*.sql.gz`를 이름순으로 불러온다. 마지막 파일, 곧 최신 덤프가 남는다.
+3. 그 PC에서 `scripts\run-once-docker.ps1`로 수집하면 백업이 `backup\`에 생겨 OneDrive로 이 PC에 넘어온다.
+
+## 다른 PC가 대신 수집한 기록 합치기
+
+이 PC가 꺼져 있던 동안 다른 PC가 수집했다면, 이 PC를 다시 켠 뒤 아래를 실행한다.
+
+```powershell
+powershell -ExecutionPolicy Bypass -File scripts\merge-backup.ps1 backup\chok-YYYYMMDD-HHmm.sql.gz
+```
+
+- 경로를 생략하면 `backup\`의 최신 파일을 쓴다.
+- 덤프를 임시 DB `chok_merge`에 풀고, 테이블마다 같은 키(종목·날짜 등)의 기록이 이 PC에 **없는 행만** 넣는다.
+- 이미 있는 행은 건드리지 않고 이 PC의 기록을 우선한다. 여러 번 돌려도 중복되지 않는다.
+- 합친 뒤 `scripts\backup-db.ps1`로 새 백업을 남긴다.
+
+## 백업에서 되살리기
+
+볼륨을 비우고 다시 띄우면 `backup\`의 최신 덤프로 채워진다.
+
+```powershell
+docker compose --profile local-db down -v   # 볼륨 삭제: 지금 DB가 사라진다. 먼저 백업이 있는지 확인
+docker compose --profile local-db up -d
+```
+
+## 이전 기록
+
+- 2026-10-02: Aiven 무료 MySQL에 앱을 직접 붙여 봤다. 왕복 지연(약 140ms) 때문에 시세 수집이 120초 제한을 넘겼다. 그래서 PC 간 덤프를 옮기는 중간다리로만 썼다.
+- 2026-12-14: Aiven 무료 서비스는 쓰지 않으면 자동으로 꺼지고 백업이 보장되지 않아서 삭제했다. 로컬 MySQL 덤프를 도커 DB로 옮겼고, 5개 주요 테이블의 행 수가 일치하는 것을 확인했다(`price_history` 253,638 / `news_sentiment` 27,109 / `tag_snapshots` 2,533 / `signal_snapshots` 6,246 / `recommendations` 5,383).

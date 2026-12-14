@@ -60,3 +60,6 @@ python-collector/data/
 # 디자인 도구(impeccable) 작업 폴더, llmTest가 매번 덮어쓰는 결과
 .impeccable/
 sentiment-accuracy-report.csv
+
+# DB 덤프 (OneDrive 동기화로 보관, git에는 올리지 않음)
+backup/
