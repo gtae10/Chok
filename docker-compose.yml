@@ -1,11 +1,8 @@
-# 사용법 두 가지 (자세한 절차는 docs/CLOUD_DB.md)
-#
-#  1) 클라우드 DB에 붙기 (여러 컴퓨터가 같은 데이터를 쓸 때)
-#       .env 에 DB_HOST/DB_PORT/DB_NAME/DB_USER/DB_PASSWORD 를 적고  ->  docker compose up --build
-#       (mysql 서비스는 profile "local-db" 라 기본으로는 뜨지 않는다)
-#
-#  2) 컴퓨터 안의 도커 MySQL 쓰기 (혼자 실험할 때 - 이 DB는 그 컴퓨터에만 있다)
-#       docker compose --profile local-db up --build   (.env 에 DB_* 를 적지 않는다)
+# 운영: docker compose --profile local-db up -d --build  (자세한 절차는 docs/DOCKER_DB.md)
+#   수집·분석은 scripts/run-once-docker.ps1 (작업 스케줄러가 08:30·18:30 실행) -> 실행마다 backup/ 에 덤프
+#   볼륨이 비었을 때 한 번만 backup/ 의 *.sql.gz 를 불러온다. 다른 PC 수집분은 scripts/merge-backup.ps1 로 합친다.
+#   외부 DB에 붙일 때만 .env 에 CHOK_DB_* 를 적는다 (없으면 같이 뜨는 도커 MySQL).
+#   수집은 한 번에 한 PC에서만 - 두 곳이 따로 기록하면 태그 기록이 갈라진다.
 
 services:
   mysql:
@@ -16,17 +13,22 @@ services:
     environment:
       MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD:-chokDockerTest123}
       MYSQL_DATABASE: chok
+      TZ: Asia/Seoul
     ports:
       # 호스트 3306은 로컬에 이미 떠 있는 네이티브 MySQL이 점유 중 (충돌 확인됨) → 3307로 매핑.
       # 컨테이너 간 통신(app -> mysql:3306)은 도커 내부 네트워크를 쓰므로 이 매핑과 무관하게 정상 동작.
       - "3307:3306"
     volumes:
       - chok-mysql-data:/var/lib/mysql
+      - ./backup:/docker-entrypoint-initdb.d:ro
     healthcheck:
-      test: ["CMD", "mysqladmin", "ping", "-h", "localhost", "-uroot", "-p${MYSQL_ROOT_PASSWORD:-chokDockerTest123}"]
+      # TCP로 확인한다 - backup/ 덤프를 불러오는 동안엔 네트워크를 끈 임시 서버가 소켓으로만 응답해서
+      # localhost(소켓) ping은 통과하고 앱은 접속 실패로 죽는다 (2026-12-14 확인). 덤프 불러오기는 몇 분 걸린다
+      test: ["CMD", "mysqladmin", "ping", "-h", "127.0.0.1", "--protocol=tcp", "-uroot", "-p${MYSQL_ROOT_PASSWORD:-chokDockerTest123}"]
       interval: 5s
       timeout: 5s
-      retries: 20
+      start_period: 30s
+      retries: 120
 
   app:
     build:
@@ -40,24 +42,38 @@ services:
         required: false      # local-db profile 을 켰을 때만 기다린다 (클라우드 DB 모드에선 mysql 이 없다)
     ports:
       - "8080:8080"
+    volumes:
+      # 컨테이너 밖에 둔다 - 예약 실행(docker compose run --rm app --run-once)이 끝나면 컨테이너는 지워지므로
+      # 로그, 태그 성과 집계·모델(화면이 읽음), marcap·공시 캐시를 웹 컨테이너와 함께 쓴다
+      - ./logs:/app/logs
+      # 로컬 실행과 같은 설정 파일 (git 제외, OneDrive로 PC 간 동기화). 이미지엔 넣지 않는다(.dockerignore - 키 포함).
+      # Spring은 ./config/application.properties를 자동으로 읽고, 아래 environment가 그 값을 덮어쓴다
+      - ./src/main/resources/application.properties:/app/config/application.properties:ro
+      - ./python-collector/model:/app/python-collector/model
+      - ./python-collector/data:/app/python-collector/data
     environment:
       # DB 접속 정보: Spring(JDBC)과 python-collector(db.py)가 같은 DB_* 값을 본다.
-      # 기본값은 같이 뜨는 도커 MySQL. 클라우드 DB는 TLS 필수라 DB_SSL_MODE=REQUIRED 로 둔다.
-      DB_HOST: ${DB_HOST:-mysql}
-      DB_PORT: ${DB_PORT:-3306}
-      DB_NAME: ${DB_NAME:-chok}
-      DB_USER: ${DB_USER:-root}
-      DB_PASSWORD: ${DB_PASSWORD:-${MYSQL_ROOT_PASSWORD:-chokDockerTest123}}
+      # 기본값은 같이 뜨는 도커 MySQL. TLS가 필요한 외부 DB면 CHOK_DB_SSL_MODE=REQUIRED.
+      DB_HOST: ${CHOK_DB_HOST:-mysql}
+      DB_PORT: ${CHOK_DB_PORT:-3306}
+      DB_NAME: ${CHOK_DB_NAME:-chok}
+      DB_USER: ${CHOK_DB_USER:-root}
+      DB_PASSWORD: ${CHOK_DB_PASSWORD:-${MYSQL_ROOT_PASSWORD:-chokDockerTest123}}
       # Spring Boot (application.properties의 spring.datasource.* 를 오버라이드)
-      SPRING_DATASOURCE_URL: jdbc:mysql://${DB_HOST:-mysql}:${DB_PORT:-3306}/${DB_NAME:-chok}?sslMode=${DB_SSL_MODE:-DISABLED}&serverTimezone=Asia/Seoul&characterEncoding=UTF-8&allowPublicKeyRetrieval=true
-      SPRING_DATASOURCE_USERNAME: ${DB_USER:-root}
-      SPRING_DATASOURCE_PASSWORD: ${DB_PASSWORD:-${MYSQL_ROOT_PASSWORD:-chokDockerTest123}}
-      CHOK_OPENAI_API_KEY: ${CHOK_OPENAI_API_KEY:-CHANGE_ME}
-      CHOK_ANTHROPIC_API_KEY: ${CHOK_ANTHROPIC_API_KEY:-CHANGE_ME}
-      CHOK_SENTIMENT_PROVIDER: ${CHOK_SENTIMENT_PROVIDER:-openai}
+      SPRING_DATASOURCE_URL: jdbc:mysql://${CHOK_DB_HOST:-mysql}:${CHOK_DB_PORT:-3306}/${CHOK_DB_NAME:-chok}?sslMode=${CHOK_DB_SSL_MODE:-DISABLED}&serverTimezone=Asia/Seoul&characterEncoding=UTF-8&allowPublicKeyRetrieval=true
+      SPRING_DATASOURCE_USERNAME: ${CHOK_DB_USER:-root}
+      SPRING_DATASOURCE_PASSWORD: ${CHOK_DB_PASSWORD:-${MYSQL_ROOT_PASSWORD:-chokDockerTest123}}
+      # API 키·감성 제공자는 위 설정 파일 값을 쓴다 - 여기 기본값(CHANGE_ME)을 두면 파일의 실제 키를 덮어쓴다
+      TZ: Asia/Seoul
+      # python-collector가 직접 읽는 키 (시세·공매도 = KRX 로그인, 공시 = OpenDART)
+      KRX_ID: ${KRX_ID:-}
+      KRX_PW: ${KRX_PW:-}
+      DART_API_KEY: ${DART_API_KEY:-}
       # 여러 컴퓨터가 같은 DB를 볼 때 자동 수집·분석은 한 곳에서만 켠다 (중복 실행·데드락 방지).
       # 켜는 컴퓨터의 .env 에만 CHOK_SCHEDULER_ENABLED=true 를 적는다.
       CHOK_SCHEDULER_ENABLED: ${CHOK_SCHEDULER_ENABLED:-false}
+      # 웹 컨테이너가 켜질 때 따라잡기 수집을 돌리지 않는다 - 수집은 예약 작업(run-once)만 (설정 파일은 true)
+      CHOK_SCHEDULER_CATCH_UP_ON_STARTUP: ${CHOK_SCHEDULER_CATCH_UP_ON_STARTUP:-false}
       # python-collector (db.py가 os.environ에서 직접 읽음, ProcessBuilder가
       # 부모 프로세스인 이 컨테이너의 환경변수를 그대로 상속함 - 위 DB_* 가 그대로 전달된다)
 
