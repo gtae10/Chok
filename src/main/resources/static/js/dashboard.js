@@ -42,7 +42,7 @@ async function loadRecommendations() {
         // 브리핑 탭이 첫 화면이라 실패·없음도 거기 보여야 한다 (종목 탭 표는 숨어 있을 수 있음)
         document.getElementById("lastUpdated").textContent = allData.length === 0
             ? "오늘 분석 결과가 아직 없습니다"
-            : allData[0].date ? "기준일 " + allData[0].date : "";
+            : allData[0].date ? "분석일 " + allData[0].date + (allData[0].priceBasisLabel ? " · " + allData[0].priceBasisLabel : "") : "";
         renderBriefing();
         renderTagExplorer();
         renderList();
@@ -201,7 +201,7 @@ function renderList() {
             '<td>' + favStar(item.ticker) + esc(item.name) + '<span class="ticker-sub">' + item.ticker + '</span></td>' +
             '<td>' + item.market + '</td>' +
             '<td class="' + scoreTone(item.technicalScore) + '">' + fmt(item.technicalScore) + '</td>' +
-            '<td>' + fmt(item.sentimentScore) + '</td>' +
+            '<td>' + (sentimentStatusTag(item) || fmt(item.sentimentScore)) + '</td>' +
             '<td class="score-cell ' + scoreTone(item.finalScore) + '"><b>' + fmt(item.finalScore) + '</b><i style="--w:' + Math.max(0, Math.min(100, Number(item.finalScore) || 0)) + '%"></i></td>' +
             '<td>' + renderTags(item.tags) + '</td>' +
             '<td>' + renderMomentum(item) + '</td>' +

@@ -66,6 +66,16 @@ def upsert_stock(ticker, name, market, market_cap, base_date):
         )
         cur.close()
 
+def stored_closes(ticker, since):
+    """{거래일: 종가} - 새로 받은 KRX 시세가 저장된 값과 같은지(수정주가 기준이 그대로인지) 비교용."""
+    with get_conn() as conn:
+        cur = conn.cursor()
+        cur.execute("SELECT trade_date, close_price FROM price_history WHERE ticker = %s AND trade_date >= %s",
+                    (ticker, since))
+        rows = dict(cur.fetchall())
+        cur.close()
+    return rows
+
 def last_top_n_stocks(n):
     """시총이 저장된 종목 중 상위 n개 (직전 정상 수집 결과). 시총 0인 행은 장중 목록에서 잘못 들어온 것."""
     with get_conn() as conn:

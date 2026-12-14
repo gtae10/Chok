@@ -55,6 +55,13 @@ async function loadAiReport(ticker) {
         const res = await fetch("/api/stocks/" + ticker + "/report");
         const data = await res.json();
         el.textContent = data.reportText;
+        const basis = document.getElementById("aiReportBasis");
+        if (data.basedOnDate) {
+            basis.textContent = data.basedOnDate + " 분석 결과로 생성" +
+                (data.latestDate && data.latestDate !== data.basedOnDate
+                    ? " · 최신 분석(" + data.latestDate + ")과 점수 차이가 작아 그때 만든 리포트를 다시 보여줍니다" : "");
+            basis.hidden = false;
+        }
     } catch (e) {
         console.error(e);
         el.textContent = "리포트를 불러오지 못했습니다.";
@@ -284,7 +291,12 @@ function renderHeader(item) {
     document.getElementById("stockReason").textContent = item.reason || "";
     document.getElementById("techScoreVal").textContent = fmt(item.technicalScore);
     document.getElementById("techScoreVal").classList.add(scoreTone(item.technicalScore));
-    document.getElementById("sentimentScoreVal").textContent = fmt(item.sentimentScore);
+    const sentimentTag = sentimentStatusTag(item, true);
+    if (sentimentTag) document.getElementById("sentimentScoreVal").innerHTML = sentimentTag;
+    else document.getElementById("sentimentScoreVal").textContent = fmt(item.sentimentScore);
+    const basis = document.getElementById("stockBasis");
+    basis.textContent = "분석일 " + item.date + (item.priceBasisLabel ? " · " + item.priceBasisLabel : "");
+    basis.hidden = false;
     document.getElementById("finalScoreVal").textContent = fmt(item.finalScore);
     document.getElementById("finalScoreVal").classList.add(scoreTone(item.finalScore));
 

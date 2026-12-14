@@ -226,6 +226,34 @@ public class RecommendationService {
         };
     }
 
+    /**
+     * 화면 가격 기준일 문구. price_history는 확정 종가만 저장하므로 priceDate가 오늘이면 오늘 장 마감 종가다.
+     * 오늘이 주말·휴장일이거나 아직 오늘 종가가 없으면 직전 거래일 종가 기준 - 거래일 판단은 isTradingDay 그대로.
+     * 그보다 오래됐으면 "직전 거래일"이라 부르지 않는다(밀림 경고는 staleDataBanner가 따로 띄운다).
+     */
+    public static String priceBasisLabel(LocalDate priceDate, LocalDate today) {
+        if (priceDate == null) return null;
+        if (priceDate.equals(today)) return "가격 기준일: " + priceDate;
+        LocalDate prev = tradingDaysBefore(today, 1);
+        return priceDate.equals(prev)
+                ? "직전 거래일(" + priceDate + ") 종가 기준"
+                : "가격 기준일: " + priceDate + " (최근 거래일 종가 아님)";
+    }
+
+    /** today에서 거래일 n개를 거슬러 간 날짜. 뉴스 lookback 창 시작일 - 연휴·주말에도 거래일 n개만큼 뉴스를 본다. */
+    public static LocalDate tradingDaysBefore(LocalDate today, int n) {
+        LocalDate d = today;
+        for (int i = 0; i < n; i++) {
+            d = d.minusDays(1);
+            while (!isTradingDay(d)) d = d.minusDays(1);
+        }
+        return d;
+    }
+
+    private LocalDate newsWindowStart(LocalDate today) {
+        return tradingDaysBefore(today, appProperties.getAnalysis().getNewsLookbackDays());
+    }
+
     @Transactional
     public void analyzeStock(Stock stock, LocalDate today) {
         analyzeStock(stock, today, new AtomicInteger(), new AtomicInteger(), new AtomicInteger());
@@ -251,7 +279,8 @@ public class RecommendationService {
 
         String recommendation = toRecommendation(finalScore);
         String nuance = toRecommendationNuance(recommendation, finalScore);
-        String reason = buildReason(techResult, avgSentiment);
+        Double materialNewsScore = strongestRecentNewsScore(ticker, today);
+        String reason = buildReason(techResult, avgSentiment, sentimentOutcome.fallbackUsed(), materialNewsScore == null);
 
         saveRecommendation(stock, today, techResult.getTechnicalScore(),
                 avgSentiment, sentimentOutcome.fallbackUsed(), finalScore, techResult.getRiseProbability(),
@@ -264,7 +293,8 @@ public class RecommendationService {
                 technicalAnalysisService.volatility60(prices),
                 technicalAnalysisService.high52wGap(prices),
                 stock.getIssuance252(),
-                strongestRecentNewsScore(ticker, today),
+                materialNewsScore,
+                prices.isEmpty() ? null : prices.get(prices.size() - 1).getTradeDate(),
                 recommendation, nuance, reason);
     }
 
@@ -300,11 +330,7 @@ public class RecommendationService {
     }
 
     /** analyzeNewsSentiment의 결과 - 평균 점수와, 그 중 하나 이상이 오류 폴백이었는지 여부. */
-    private record SentimentOutcome(double avgScore, boolean fallbackUsed) {
-        static SentimentOutcome of(double avgScore) {
-            return new SentimentOutcome(avgScore, false);
-        }
-    }
+    private record SentimentOutcome(double avgScore, boolean fallbackUsed) {}
 
     private static final int NEWS_CATCHUP_MAX_PAGES = 10;
 
@@ -339,7 +365,9 @@ public class RecommendationService {
         // NewsArticle은 equals가 없어 contains는 같은 객체인지로 본다 (dedup도 같은 객체를 돌려준다)
         List<NewsArticle> usualSample = fetched.subList(0, Math.min(maxNews, fetched.size()));
 
-        if (articles.isEmpty()) return SentimentOutcome.of(0.0);
+        // 받은 기사가 전부 종목과 무관하면 "오늘 새 표본 없음"이다 - 감성 0으로 단정하지 않고 아래 count == 0과 같게
+        // 최근 lookback 평균을 쓴다. lookback에도 뉴스가 없으면 material_news_score가 null이라 화면엔 NO_NEWS로 나온다
+        if (articles.isEmpty()) return lookbackAverage(stock.getTicker(), today, false);
 
         List<NewsArticle> toAnalyze = articles.stream()
                 .filter(article -> !newsSentimentRepository.existsByTickerAndHeadlineAndDate(
@@ -354,7 +382,7 @@ public class RecommendationService {
         int count = 0;
         boolean fallbackUsed = false;
         // 따라잡기로 메운 옛 기사는 저장만 하고 오늘 평균에는 lookback 기간 안 기사만 넣는다
-        LocalDate windowStart = today.minusDays(appProperties.getAnalysis().getNewsLookbackDays());
+        LocalDate windowStart = newsWindowStart(today);
 
         if (!toAnalyze.isEmpty()) {
             List<SentimentResult> sentiments = sentimentAnalysisService.analyzeBatch(
@@ -408,16 +436,14 @@ public class RecommendationService {
     }
 
     private SentimentOutcome lookbackAverage(String ticker, LocalDate today, boolean fallbackUsed) {
-        int lookback = appProperties.getAnalysis().getNewsLookbackDays();
-        double avg = newsSentimentRepository.findScoredByTickerSince(ticker, today.minusDays(lookback)).stream()
+        double avg = newsSentimentRepository.findScoredByTickerSince(ticker, newsWindowStart(today)).stream()
                 .mapToDouble(NewsSentiment::getSentimentScore).average().orElse(0.0);
         return new SentimentOutcome(avg, fallbackUsed);
     }
 
     /** 최근 lookback 뉴스 중 |감성점수|가 가장 큰 값(부호 포함), 없으면 null - 태그 NEWS_POS/NEG 입력. */
     private Double strongestRecentNewsScore(String ticker, LocalDate today) {
-        int lookback = appProperties.getAnalysis().getNewsLookbackDays();
-        return newsSentimentRepository.findScoredByTickerSince(ticker, today.minusDays(lookback)).stream()
+        return newsSentimentRepository.findScoredByTickerSince(ticker, newsWindowStart(today)).stream()
                 .map(NewsSentiment::getSentimentScore)
                 .filter(java.util.Objects::nonNull)
                 .max(java.util.Comparator.comparingDouble(Math::abs))
@@ -469,9 +495,12 @@ public class RecommendationService {
         return diff > 0 ? "SLIGHTLY_POSITIVE" : "SLIGHTLY_NEGATIVE";
     }
 
-    private String buildReason(TechnicalIndicatorResult tech, double avgSentiment) {
+    private String buildReason(TechnicalIndicatorResult tech, double avgSentiment, boolean fallback, boolean noNews) {
         String sentimentDesc;
-        if (avgSentiment > 0.3)       sentimentDesc = "최근 뉴스 흐름은 긍정적입니다.";
+        // 감성 0은 이 두 경우 측정값이 아니라 채운 값이라 "중립적"이라고 쓰지 않는다 (Recommendation.sentimentStatus와 같은 기준)
+        if (fallback)                 sentimentDesc = "뉴스는 일시적으로 분석하지 못했습니다.";
+        else if (noNews)              sentimentDesc = "최근 종목 관련 뉴스가 없습니다.";
+        else if (avgSentiment > 0.3)       sentimentDesc = "최근 뉴스 흐름은 긍정적입니다.";
         else if (avgSentiment < -0.3) sentimentDesc = "최근 뉴스 흐름은 부정적입니다.";
         else                          sentimentDesc = "최근 뉴스 흐름은 중립적입니다.";
         return tech.getTechnicalReason() + " " + sentimentDesc;
@@ -486,6 +515,7 @@ public class RecommendationService {
                                     Integer notableFallHorizonDays, Double notableFallHorizonProbability,
                                     String notableFallHorizonApproxDate, Double momentum12m,
                                     Double vol60, Double high52wGap, Double issuance252, Double materialNewsScore,
+                                    LocalDate priceDate,
                                     String recommendation, String recommendationNuance, String reason) {
         Recommendation entity = recommendationRepository
                 .findHistoryByTicker(stock.getTicker())
@@ -502,6 +532,7 @@ public class RecommendationService {
         entity.setSentimentScore(round2(sentimentScore));
         entity.setSentimentDataQuality(sentimentFallbackUsed ? "FALLBACK" : "OK");
         entity.setFinalScore(round2(finalScore));
+        entity.setPriceDate(priceDate);
         entity.setRiseProbability(round2(riseProbability));
         entity.setProbabilitySource(probabilitySource);
         entity.setProbabilityHorizonDays(probabilityHorizonDays);
