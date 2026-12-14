@@ -8,7 +8,7 @@ import FinanceDataReader as fdr
 import numpy as np
 import pandas as pd
 import config
-from db import upsert_stock, last_top_n_stocks, insert_price_rows, upsert_market_indicator_rows, update_issuance_rows, update_dart_rows, upsert_short_rows, max_short_trade_date
+from db import upsert_stock, last_top_n_stocks, stored_closes, insert_price_rows, upsert_market_indicator_rows, update_issuance_rows, update_dart_rows, upsert_short_rows, max_short_trade_date
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s [%(levelname)s] %(message)s")
 logger = logging.getLogger(__name__)
@@ -69,16 +69,38 @@ def confirmed_until(now=None) -> pd.Timestamp:
     return pd.Timestamp(cutoff)
 
 
+PRICE_RECENT_DAYS = 30  # 평소엔 최근 한 달만 받는다 (KRX 5년치는 종목당 약 20초라 100종목이 수집 제한 300초를 넘음)
+
+
+def fetch_krx_ohlcv(ticker, start, end) -> pd.DataFrame:
+    """KRX 개별종목시세 - 정규장 OHLCV, 수정주가. 2026-09-14부터 네이버 일봉(FDR DataReader 기본 출처,
+    pykrx stock.get_market_ohlcv의 adjusted=True도 네이버)의 종가가 KRX 정규장 종가와 85~100% 행에서 달라
+    KRX를 직접 부른다 (D27). 실패하면 pykrx가 빈 표를 돌려준다."""
+    from pykrx.website import krx
+    df = krx.get_market_ohlcv_by_date(start.strftime("%Y%m%d"), end.strftime("%Y%m%d"), ticker, True)
+    return df.rename(columns={"시가": "Open", "고가": "High", "저가": "Low", "종가": "Close", "거래량": "Volume"})
+
+
+def needs_full_refetch(fetched_close: pd.Series, stored: dict) -> bool:
+    """저장된 이력이 없거나, 겹치는 날 종가가 하나라도 다르면 True - 액면분할·증자로 수정주가 기준이
+    바뀌었거나 다른 출처 값이 남아 있다는 뜻이라 5년치를 다시 받아 덮어써야 한다."""
+    if not stored:
+        return True
+    return any(d.date() in stored and stored[d.date()] != int(c) for d, c in fetched_close.items())
+
+
 def fetch_price_history(stock):
     """단일 종목 가격 수집 (ThreadPoolExecutor에서 호출)"""
     ticker = stock["ticker"]
-    name = stock["name"]
-    days = config.PRICE_HISTORY_DAYS
-    end_date = datetime.datetime.now().strftime("%Y-%m-%d")
-    start_date = (datetime.datetime.now() - datetime.timedelta(days=days)).strftime("%Y-%m-%d")
+    now = datetime.datetime.now()
 
     try:
-        df = fdr.DataReader(ticker, start_date, end_date)
+        df = fetch_krx_ohlcv(ticker, now - datetime.timedelta(days=PRICE_RECENT_DAYS), now)
+        if not df.empty:
+            confirmed = df[df.index < confirmed_until()]["Close"]
+            if needs_full_refetch(confirmed, stored_closes(ticker, df.index.min().date()) if len(confirmed) else {}):
+                logger.info(f"{ticker}: 저장된 종가와 다름 또는 이력 없음 - {config.PRICE_HISTORY_DAYS}일치 다시 받음")
+                df = fetch_krx_ohlcv(ticker, now - datetime.timedelta(days=config.PRICE_HISTORY_DAYS), now)
     except Exception as e:
         logger.error(f"{ticker} 가격 데이터 조회 실패: {e}")
         return ticker, False
@@ -90,6 +112,7 @@ def fetch_price_history(stock):
     # 결측 한 칸이 int(NaN) 예외로 번져 100종목 수집 전체가 실패하지 않도록 - 종가 없는 날은 버리고
     # 나머지 결측은 0 (거래정지일 시가/고가/저가가 원래 0으로 들어오는 것과 같은 취급)
     df = df.dropna(subset=["Close"]).fillna(0)
+    df = df[df["Close"] > 0]  # 종가 0은 가격이 아니라 빈 값
     df = df[df.index < confirmed_until()]
 
     rows = []
@@ -331,8 +354,8 @@ def run():
         processed = 0
         total = len(top_stocks)
 
-        # 병렬로 가격 데이터 수집 (최대 10개 동시)
-        with ThreadPoolExecutor(max_workers=10) as executor:
+        # 병렬로 가격 데이터 수집 - KRX는 10개 동시로 수백 건을 보내면 차단한다(2026-12-13, D27)
+        with ThreadPoolExecutor(max_workers=4) as executor:
             futures = {executor.submit(fetch_price_history, s): s for s in top_stocks}
             for i, future in enumerate(as_completed(futures), 1):
                 ticker, success = future.result()
