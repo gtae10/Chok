@@ -49,6 +49,8 @@ services:
       # 로컬 실행과 같은 설정 파일 (git 제외, OneDrive로 PC 간 동기화). 이미지엔 넣지 않는다(.dockerignore - 키 포함).
       # Spring은 ./config/application.properties를 자동으로 읽고, 아래 environment가 그 값을 덮어쓴다
       - ./src/main/resources/application.properties:/app/config/application.properties:ro
+      # python-collector는 키(chok.dart.api-key)를 ../src/main/resources/ 에서 찾는다
+      - ./src/main/resources/application.properties:/app/src/main/resources/application.properties:ro
       - ./python-collector/model:/app/python-collector/model
       - ./python-collector/data:/app/python-collector/data
     environment:
@@ -70,9 +72,9 @@ services:
       KRX_PW: ${KRX_PW:-}
       CHOK_KRX_OFFLINE: ${CHOK_KRX_OFFLINE:-}   # 1이면 KRX 요청 안 보냄 (확인용 실행)
       DART_API_KEY: ${DART_API_KEY:-}
-      # 여러 컴퓨터가 같은 DB를 볼 때 자동 수집·분석은 한 곳에서만 켠다 (중복 실행·데드락 방지).
-      # 켜는 컴퓨터의 .env 에만 CHOK_SCHEDULER_ENABLED=true 를 적는다.
-      CHOK_SCHEDULER_ENABLED: ${CHOK_SCHEDULER_ENABLED:-false}
+      # 웹 컨테이너 안 @Scheduled는 항상 끈다 - 수집은 작업 스케줄러의 run-once만 (둘 다 켜면 같은 시각에 두 번 돈다).
+      # .env 의 CHOK_SCHEDULER_ENABLED 는 보지 않는다.
+      CHOK_SCHEDULER_ENABLED: "false"
       # 웹 컨테이너가 켜질 때 따라잡기 수집을 돌리지 않는다 - 수집은 예약 작업(run-once)만 (설정 파일은 true)
       CHOK_SCHEDULER_CATCH_UP_ON_STARTUP: ${CHOK_SCHEDULER_CATCH_UP_ON_STARTUP:-false}
       # python-collector (db.py가 os.environ에서 직접 읽음, ProcessBuilder가
