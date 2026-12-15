@@ -20,6 +20,9 @@ MAX_CONCURRENT = 2
 MIN_INTERVAL = 0.3
 MAX_LOGINS = 3
 LOGIN_PATH = "MDCCOMS001D1"
+# KRX 약관(제10조 제2호)이 자동화 수집을 금지 - 2026-12-15 차단 안내 확인 후 웹 수집 중지 (D36).
+# 시세는 공식 KRX Open API(openapi.krx.co.kr)로 옮긴다. 그 주소는 이 보호 대상이 아니다.
+WEB_SCRAPING_PAUSED = True
 
 
 class KrxBlocked(Exception):
@@ -44,6 +47,8 @@ def blocked_until():
 
 def offline_reason():
     """KRX에 요청하면 안 되는 이유 (없으면 None)."""
+    if WEB_SCRAPING_PAUSED:
+        return "KRX 웹 수집 중지 (약관상 자동화 수집 금지, Open API 전환 대기 - D36)"
     if os.environ.get("CHOK_KRX_OFFLINE") == "1":
         return "CHOK_KRX_OFFLINE=1"
     until = blocked_until()
@@ -61,7 +66,7 @@ _orig_request = requests.Session.request
 
 
 def _guarded_request(self, method, url, *args, **kwargs):
-    if "krx.co.kr" not in str(url):
+    if "data.krx.co.kr" not in str(url):
         return _orig_request(self, method, url, *args, **kwargs)
     global _last_start, _logins
     reason = offline_reason()
