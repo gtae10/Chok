@@ -70,4 +70,13 @@ if __name__ == "__main__":
     judged, same_day = evaluate_tags.summarize_with_news_lag(rows, close, uni)
     assert judged[5]["NEWS_POS"]["allDatesMean"] == 0.0 and same_day[5]["NEWS_POS"]["allDatesMean"] == 0.09
     assert judged[5]["MOMENTUM_TOP20"]["allDatesMean"] == 0.09
+    # 시세 밀림 제외(D36): 직전 거래일 종가(오전 실행)는 남기고, 그보다 오래된 시세로 만든 기록은 뺀다
+    td = pd.to_datetime(["2026-12-11", "2026-12-14", "2026-12-15", "2026-12-16"])
+    recs = pd.DataFrame({"trade_date": pd.to_datetime(["2026-12-15", "2026-12-16", "2026-12-16", "2026-12-10"]),
+                         "ticker": ["A", "A", "B", "C"],
+                         "price_date": ["2026-12-14", "2026-12-14", "2026-12-16", None]})
+    tr = pd.DataFrame({"trade_date": recs["trade_date"], "ticker": recs["ticker"], "tag": "NEWS_POS"})
+    t2, r2 = evaluate_tags.drop_stale_price_rows(tr, recs, td)
+    assert list(zip(r2["trade_date"].dt.day, r2["ticker"])) == [(15, "A"), (16, "B"), (10, "C")]
+    assert len(t2) == 3 and not ((t2["trade_date"].dt.day == 16) & (t2["ticker"] == "A")).any()
     print("evaluate_tags self-check passed")
