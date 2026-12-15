@@ -6,6 +6,20 @@ import requests
 
 import krx_guard as g
 
+# 중지 상태: KRX 웹 요청은 보내지 않고, Open API 주소는 통과
+calls = []
+g._orig_request = lambda self, m, url, *a, **k: calls.append(url) or type("R", (), {"text": "{}"})()
+assert g.offline_reason() and "D36" in g.offline_reason()
+try:
+    requests.Session().post("https://data.krx.co.kr/x")
+    raise AssertionError("중지 중인데 요청이 나감")
+except g.KrxBlocked:
+    pass
+requests.Session().get("https://data-dbg.krx.co.kr/svc/apis/sto/stk_bydd_trd")
+requests.Session().get("https://openapi.krx.co.kr/x")
+assert len(calls) == 2
+g.WEB_SCRAPING_PAUSED = False  # 아래는 중지가 풀린 뒤의 보호 동작 점검
+
 os.environ.pop("CHOK_KRX_OFFLINE", None)  # 가짜 응답만 쓰므로 실제 요청은 나가지 않는다
 
 calls = []

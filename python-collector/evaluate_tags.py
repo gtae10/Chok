@@ -186,7 +186,7 @@ def live() -> tuple:
     """(판정용 결과, 뉴스 태그 같은 날 진입 참고치) - summarize_with_news_lag 참고."""
     with db.get_conn() as conn:
         tag_rows = pd.read_sql("SELECT snap_date AS trade_date, ticker, tag FROM tag_snapshots", conn)
-        recs = pd.read_sql("SELECT rec_date AS trade_date, ticker FROM recommendations", conn)
+        recs = pd.read_sql("SELECT rec_date AS trade_date, ticker, price_date FROM recommendations", conn)
         prices = pd.read_sql("SELECT ticker, trade_date, close_price FROM price_history", conn)
     if tag_rows.empty:
         log.info("live: tag_snapshots 기록 없음 - 분석이 한 번 이상 끝나야 쌓이기 시작한다")
@@ -194,12 +194,29 @@ def live() -> tuple:
     for df in (tag_rows, recs, prices):
         df["trade_date"] = pd.to_datetime(df["trade_date"])
     close = prices.pivot(index="trade_date", columns="ticker", values="close_price").astype(float).sort_index()
+    tag_rows, recs = drop_stale_price_rows(tag_rows, recs, close.index)
     # 유니버스 = 태그가 기록된 날짜에 분석된 종목 전체
     recs = recs[recs["trade_date"].isin(tag_rows["trade_date"].unique())]
     universe = recs.groupby("trade_date")["ticker"].apply(set).to_dict()
     log.info("live: %s ~ %s, 태그 %d건", tag_rows["trade_date"].min().date(),
              tag_rows["trade_date"].max().date(), len(tag_rows))
     return summarize_with_news_lag(tag_rows, close, universe)
+
+
+def drop_stale_price_rows(tag_rows: pd.DataFrame, recs: pd.DataFrame, trading_days: pd.Index):
+    """시세가 밀린 채 분석된 (날짜, 종목)을 태그·유니버스에서 뺀다 (D36: KRX 수집 중지 기간 등).
+    밀림 = price_date가 rec_date의 직전 거래일보다 오래됨. 오전 실행은 전날 종가가 정상이라 남긴다.
+    price_date가 없는 옛 기록(2026-12-13 전)은 알 수 없으니 남긴다."""
+    days = trading_days.sort_values()
+    pos = days.searchsorted(recs["trade_date"], side="left")   # rec_date보다 앞선 거래일 수
+    prev = pd.Series([days[i - 1] if i > 0 else pd.NaT for i in pos], index=recs.index)
+    stale = recs["price_date"].notna() & (pd.to_datetime(recs["price_date"]) < prev)
+    if stale.any():
+        log.info("시세 밀림으로 제외: %d건 (%s)", int(stale.sum()),
+                 ", ".join(str(d.date()) for d in sorted(recs.loc[stale, "trade_date"].unique())))
+    bad = set(zip(recs.loc[stale, "trade_date"], recs.loc[stale, "ticker"]))
+    keep = [k not in bad for k in zip(tag_rows["trade_date"], tag_rows["ticker"])]
+    return tag_rows[keep], recs[~stale]
 
 
 def summarize_with_news_lag(tag_rows: pd.DataFrame, close: pd.DataFrame, universe: dict):

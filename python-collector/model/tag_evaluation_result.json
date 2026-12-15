@@ -27,39 +27,39 @@
   "backtest": {
     "5": {
       "MOMENTUM_TOP20": {
-        "events": 22768,
-        "dates": 1148,
-        "allDatesMean": 0.0028,
-        "windows": 230,
-        "windowMean": 0.0029,
-        "windowsExpectedSign": 130,
+        "events": 23828,
+        "dates": 1201,
+        "allDatesMean": 0.0021,
+        "windows": 241,
+        "windowMean": 0.0021,
+        "windowsExpectedSign": 136,
         "verdict": "불통과"
       },
       "LOW_VOL20": {
-        "events": 26800,
-        "dates": 1340,
-        "allDatesMean": 0.0001,
-        "windows": 268,
-        "windowMean": -0.0,
-        "windowsExpectedSign": 144,
+        "events": 27860,
+        "dates": 1393,
+        "allDatesMean": 0.0005,
+        "windows": 279,
+        "windowMean": 0.0003,
+        "windowsExpectedSign": 151,
         "verdict": "불통과"
       },
       "ISSUANCE_UP": {
-        "events": 11917,
-        "dates": 1148,
-        "allDatesMean": -0.0005,
-        "windows": 230,
-        "windowMean": 0.0002,
-        "windowsExpectedSign": 122,
+        "events": 12251,
+        "dates": 1201,
+        "allDatesMean": -0.0009,
+        "windows": 241,
+        "windowMean": -0.0001,
+        "windowsExpectedSign": 128,
         "verdict": "불통과"
       },
       "BUYBACK": {
-        "events": 10869,
-        "dates": 1143,
+        "events": 11957,
+        "dates": 1196,
         "allDatesMean": 0.0009,
-        "windows": 230,
-        "windowMean": 0.0008,
-        "windowsExpectedSign": 110,
+        "windows": 240,
+        "windowMean": 0.0009,
+        "windowsExpectedSign": 115,
         "verdict": "불통과"
       },
       "NEWS_POS": {
@@ -69,43 +69,70 @@
       "NEWS_NEG": {
         "events": 0,
         "verdict": "기록 없음"
+      },
+      "BREAKOUT_52W": {
+        "events": 4899,
+        "dates": 935,
+        "allDatesMean": 0.0068,
+        "windows": 215,
+        "windowMean": 0.0061,
+        "windowsExpectedSign": 107,
+        "verdict": "불통과"
+      },
+      "DART_BUYBACK": {
+        "events": 6510,
+        "dates": 1347,
+        "allDatesMean": 0.0001,
+        "windows": 272,
+        "windowMean": -0.0002,
+        "windowsExpectedSign": 120,
+        "verdict": "불통과"
+      },
+      "DART_DILUTION": {
+        "events": 5064,
+        "dates": 1397,
+        "allDatesMean": 0.0002,
+        "windows": 282,
+        "windowMean": 0.0017,
+        "windowsExpectedSign": 143,
+        "verdict": "불통과"
       }
     },
     "20": {
       "MOMENTUM_TOP20": {
-        "events": 22449,
-        "dates": 1133,
-        "allDatesMean": 0.0095,
-        "windows": 57,
-        "windowMean": 0.0112,
-        "windowsExpectedSign": 32,
+        "events": 23509,
+        "dates": 1186,
+        "allDatesMean": 0.0071,
+        "windows": 60,
+        "windowMean": 0.0088,
+        "windowsExpectedSign": 34,
         "verdict": "불통과"
       },
       "LOW_VOL20": {
-        "events": 26500,
-        "dates": 1325,
-        "allDatesMean": 0.0007,
-        "windows": 67,
-        "windowMean": 0.0006,
-        "windowsExpectedSign": 32,
+        "events": 27560,
+        "dates": 1378,
+        "allDatesMean": 0.0029,
+        "windows": 69,
+        "windowMean": 0.0035,
+        "windowsExpectedSign": 34,
         "verdict": "불통과"
       },
       "ISSUANCE_UP": {
-        "events": 11737,
-        "dates": 1133,
-        "allDatesMean": -0.0019,
-        "windows": 57,
-        "windowMean": -0.002,
-        "windowsExpectedSign": 33,
+        "events": 12124,
+        "dates": 1186,
+        "allDatesMean": -0.0033,
+        "windows": 60,
+        "windowMean": -0.0029,
+        "windowsExpectedSign": 35,
         "verdict": "불통과"
       },
       "BUYBACK": {
-        "events": 10503,
-        "dates": 1128,
-        "allDatesMean": 0.0048,
-        "windows": 57,
+        "events": 11640,
+        "dates": 1181,
+        "allDatesMean": 0.0049,
+        "windows": 60,
         "windowMean": 0.0011,
-        "windowsExpectedSign": 24,
+        "windowsExpectedSign": 26,
         "verdict": "불통과"
       },
       "NEWS_POS": {
@@ -115,43 +142,70 @@
       "NEWS_NEG": {
         "events": 0,
         "verdict": "기록 없음"
+      },
+      "BREAKOUT_52W": {
+        "events": 4891,
+        "dates": 929,
+        "allDatesMean": 0.0209,
+        "windows": 58,
+        "windowMean": 0.0393,
+        "windowsExpectedSign": 32,
+        "verdict": "불통과"
+      },
+      "DART_BUYBACK": {
+        "events": 6337,
+        "dates": 1330,
+        "allDatesMean": 0.0116,
+        "windows": 69,
+        "windowMean": 0.0052,
+        "windowsExpectedSign": 33,
+        "verdict": "불통과"
+      },
+      "DART_DILUTION": {
+        "events": 5041,
+        "dates": 1391,
+        "allDatesMean": 0.0053,
+        "windows": 72,
+        "windowMean": 0.007,
+        "windowsExpectedSign": 44,
+        "verdict": "불통과"
       }
     },
     "50": {
       "MOMENTUM_TOP20": {
-        "events": 21722,
-        "dates": 1103,
-        "allDatesMean": 0.0271,
-        "windows": 23,
-        "windowMean": 0.0336,
+        "events": 22782,
+        "dates": 1156,
+        "allDatesMean": 0.0234,
+        "windows": 24,
+        "windowMean": 0.0278,
         "windowsExpectedSign": 15,
         "verdict": "불통과"
       },
       "LOW_VOL20": {
-        "events": 25896,
-        "dates": 1295,
-        "allDatesMean": -0.0005,
-        "windows": 26,
-        "windowMean": 0.0017,
-        "windowsExpectedSign": 15,
+        "events": 26956,
+        "dates": 1348,
+        "allDatesMean": 0.0033,
+        "windows": 27,
+        "windowMean": 0.0022,
+        "windowsExpectedSign": 16,
         "verdict": "불통과"
       },
       "ISSUANCE_UP": {
-        "events": 11322,
-        "dates": 1103,
-        "allDatesMean": -0.0008,
-        "windows": 23,
-        "windowMean": 0.0083,
-        "windowsExpectedSign": 13,
+        "events": 11799,
+        "dates": 1156,
+        "allDatesMean": -0.003,
+        "windows": 24,
+        "windowMean": 0.005,
+        "windowsExpectedSign": 14,
         "verdict": "불통과"
       },
       "BUYBACK": {
-        "events": 9811,
-        "dates": 1098,
-        "allDatesMean": 0.0136,
-        "windows": 23,
+        "events": 10938,
+        "dates": 1151,
+        "allDatesMean": 0.0142,
+        "windows": 24,
         "windowMean": 0.0055,
-        "windowsExpectedSign": 12,
+        "windowsExpectedSign": 13,
         "verdict": "불통과"
       },
       "NEWS_POS": {
@@ -161,6 +215,33 @@
       "NEWS_NEG": {
         "events": 0,
         "verdict": "기록 없음"
+      },
+      "BREAKOUT_52W": {
+        "events": 4857,
+        "dates": 909,
+        "allDatesMean": 0.0248,
+        "windows": 24,
+        "windowMean": 0.0521,
+        "windowsExpectedSign": 16,
+        "verdict": "불통과"
+      },
+      "DART_BUYBACK": {
+        "events": 6004,
+        "dates": 1298,
+        "allDatesMean": 0.0406,
+        "windows": 28,
+        "windowMean": 0.0657,
+        "windowsExpectedSign": 15,
+        "verdict": "불통과"
+      },
+      "DART_DILUTION": {
+        "events": 4913,
+        "dates": 1361,
+        "allDatesMean": -0.0019,
+        "windows": 28,
+        "windowMean": 0.0379,
+        "windowsExpectedSign": 13,
+        "verdict": "불통과"
       }
     }
   },
@@ -205,7 +286,7 @@
       "NEWS_POS": {
         "events": 79,
         "dates": 17,
-        "allDatesMean": 0.0072,
+        "allDatesMean": 0.0074,
         "windows": 4,
         "windowMean": 0.048,
         "windowsExpectedSign": 4,
@@ -214,7 +295,7 @@
       "NEWS_NEG": {
         "events": 17,
         "dates": 8,
-        "allDatesMean": -0.0063,
+        "allDatesMean": -0.0059,
         "windows": 4,
         "windowMean": -0.0101,
         "windowsExpectedSign": 3,
@@ -323,9 +404,9 @@
     },
     "50": {
       "MOMENTUM_TOP20": {
-        "events": 37,
+        "events": 39,
         "dates": 2,
-        "allDatesMean": -0.1428,
+        "allDatesMean": -0.1461,
         "windows": 1,
         "windowMean": -0.1388,
         "windowsExpectedSign": 0,
@@ -334,7 +415,7 @@
       "LOW_VOL20": {
         "events": 40,
         "dates": 2,
-        "allDatesMean": 0.1298,
+        "allDatesMean": 0.1379,
         "windows": 1,
         "windowMean": 0.1348,
         "windowsExpectedSign": 1,
@@ -343,7 +424,7 @@
       "ISSUANCE_UP": {
         "events": 11,
         "dates": 2,
-        "allDatesMean": -0.0179,
+        "allDatesMean": -0.0098,
         "windows": 1,
         "windowMean": -0.0388,
         "windowsExpectedSign": 1,
@@ -352,7 +433,7 @@
       "BUYBACK": {
         "events": 40,
         "dates": 2,
-        "allDatesMean": 0.0358,
+        "allDatesMean": 0.0439,
         "windows": 1,
         "windowMean": 0.0378,
         "windowsExpectedSign": 1,
@@ -361,18 +442,18 @@
       "NEWS_POS": {
         "events": 8,
         "dates": 1,
-        "allDatesMean": 0.0726,
+        "allDatesMean": 0.0864,
         "windows": 1,
-        "windowMean": 0.0726,
+        "windowMean": 0.0864,
         "windowsExpectedSign": 1,
         "verdict": "창 부족"
       },
       "NEWS_NEG": {
         "events": 2,
         "dates": 1,
-        "allDatesMean": 0.0226,
+        "allDatesMean": 0.0364,
         "windows": 1,
-        "windowMean": 0.0226,
+        "windowMean": 0.0364,
         "windowsExpectedSign": 0,
         "verdict": "창 부족"
       },
@@ -390,7 +471,7 @@
       }
     }
   },
-  "liveAt": "2026-12-14T20:32:27+09:00",
+  "liveAt": "2026-12-15T13:13:37+09:00",
   "ksTrendLive": {
     "start": "2026-11-11",
     "dataUntil": "2026-12-14",
@@ -400,7 +481,7 @@
         "events": 0,
         "verdict": "판정 불가",
         "regimes": 0,
-        "baseline": -0.0127,
+        "baseline": -0.0117,
         "windows": 0
       },
       "50": {
@@ -455,7 +536,7 @@
       "NEWS_POS": {
         "events": 18,
         "dates": 2,
-        "allDatesMean": 0.0336,
+        "allDatesMean": 0.0417,
         "windows": 1,
         "windowMean": 0.0805,
         "windowsExpectedSign": 1,
@@ -464,7 +545,7 @@
       "NEWS_NEG": {
         "events": 4,
         "dates": 2,
-        "allDatesMean": 0.0202,
+        "allDatesMean": 0.0283,
         "windows": 1,
         "windowMean": 0.018,
         "windowsExpectedSign": 0,
