@@ -72,6 +72,7 @@ services:
       KRX_PW: ${KRX_PW:-}
       CHOK_KRX_OFFLINE: ${CHOK_KRX_OFFLINE:-}   # 1이면 KRX 요청 안 보냄 (확인용 실행)
       DART_API_KEY: ${DART_API_KEY:-}
+      KRX_API_KEY: ${KRX_API_KEY:-}   # KRX Open API 인증키 (시세·시총, D38)
       # 웹 컨테이너 안 @Scheduled는 항상 끈다 - 수집은 작업 스케줄러의 run-once만 (둘 다 켜면 같은 시각에 두 번 돈다).
       # .env 의 CHOK_SCHEDULER_ENABLED 는 보지 않는다.
       CHOK_SCHEDULER_ENABLED: "false"

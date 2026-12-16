@@ -3,56 +3,29 @@ import os
 import time
 from zoneinfo import ZoneInfo
 import logging
-from concurrent.futures import ThreadPoolExecutor, as_completed
 import FinanceDataReader as fdr
 import numpy as np
 import pandas as pd
 import config
 import krx_guard
-from db import upsert_stock, last_top_n_stocks, stored_closes, insert_price_rows, upsert_market_indicator_rows, update_issuance_rows, update_dart_rows, upsert_short_rows, max_short_trade_date
+import krx_openapi
+from db import upsert_stock, last_top_n_stocks, max_price_date, insert_price_rows, upsert_market_indicator_rows, update_issuance_rows, update_dart_rows, upsert_short_rows, max_short_trade_date
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s [%(levelname)s] %(message)s")
 logger = logging.getLogger(__name__)
 
 
-def get_top_n_stocks(n=None):
+def get_top_n_stocks(n=None, day_rows=None):
+    """시총 상위 n종목. day_rows = 그날 Open API 전 종목(krx_openapi.fetch_day). 없으면(새로 받은 날이 없거나
+    API 실패) DB에 저장된 직전 시총 상위를 그대로 쓴다. FDR StockListing은 2026-12 404·오류로 못 쓴다 (D38)."""
     n = n or config.TOP_N_STOCKS
+    if not day_rows:
+        logger.warning("새 시총 자료 없음 - DB에 저장된 직전 시총 상위 종목을 그대로 쓴다")
+        return last_top_n_stocks(n)
+    top_stocks = sorted(day_rows, key=lambda r: r["market_cap"], reverse=True)[:n]
     today = datetime.datetime.now().strftime("%Y%m%d")
-
-    all_stocks = []
-    for market in config.MARKETS:
-        try:
-            df = fdr.StockListing(market)
-            if df is None or df.empty:
-                logger.warning(f"{market} 종목 목록 없음")
-                continue
-
-            for _, row in df.iterrows():
-                ticker = str(row.get("Code", "")).strip()
-                name = str(row.get("Name", ticker)).strip()
-                market_cap = int(row.get("Marcap", 0)) if pd.notna(row.get("Marcap", 0)) else 0
-                if not ticker:
-                    continue
-                all_stocks.append({
-                    "ticker": ticker,
-                    "name": name,
-                    "market": market,
-                    "market_cap": market_cap,
-                })
-        except Exception as e:
-            logger.error(f"{market} 종목 목록 조회 실패: {e}")
-            continue
-
-    all_stocks.sort(key=lambda x: x["market_cap"], reverse=True)
-    top_stocks = all_stocks[:n]
-    if sum(1 for s in top_stocks if s["market_cap"] > 0) < n:
-        # 장중엔 StockListing 시총이 0으로 와서 정렬이 목록 순서가 된다(2026-11-24~30 낮 실행이 엉뚱한 100종목)
-        logger.warning("종목 목록 시가총액이 비어 있음 - DB에 저장된 직전 시총 상위 종목을 그대로 쓴다")
-        top_stocks = last_top_n_stocks(n)
-
     for s in top_stocks:
         upsert_stock(s["ticker"], s["name"], s["market"], s["market_cap"], today)
-
     logger.info(f"시가총액 상위 {len(top_stocks)}개 종목 확보 완료")
     return top_stocks
 
@@ -70,76 +43,28 @@ def confirmed_until(now=None) -> pd.Timestamp:
     return pd.Timestamp(cutoff)
 
 
-PRICE_RECENT_DAYS = 30  # 평소엔 최근 한 달만 받는다 (KRX 5년치는 종목당 약 20초라 100종목이 수집 제한 300초를 넘음)
+PRICE_CATCHUP_DAYS = 30  # 마지막 저장일이 이보다 오래돼도 최근 30일만 채운다 (날짜당 호출 2번)
 
 
-def fetch_krx_ohlcv(ticker, start, end) -> pd.DataFrame:
-    """KRX 개별종목시세 - 정규장 OHLCV, 수정주가. 2026-09-14부터 네이버 일봉(FDR DataReader 기본 출처,
-    pykrx stock.get_market_ohlcv의 adjusted=True도 네이버)의 종가가 KRX 정규장 종가와 85~100% 행에서 달라
-    KRX를 직접 부른다 (D27). 실패하면 pykrx가 빈 표를 돌려준다."""
-    from pykrx.website import krx
-    df = krx.get_market_ohlcv_by_date(start.strftime("%Y%m%d"), end.strftime("%Y%m%d"), ticker, True)
-    return df.rename(columns={"시가": "Open", "고가": "High", "저가": "Low", "종가": "Close", "거래량": "Volume"})
+def price_days(last_saved, until: pd.Timestamp):
+    """last_saved 다음날부터 확정일(until 미만)까지 평일. 휴장일은 API가 빈 목록을 준다."""
+    floor = (until - pd.Timedelta(days=PRICE_CATCHUP_DAYS)).date()
+    start = max(last_saved + datetime.timedelta(days=1), floor) if last_saved else floor
+    return [d.date() for d in pd.bdate_range(start, until - pd.Timedelta(days=1))]
 
 
-def needs_full_refetch(fetched_close: pd.Series, stored: dict) -> bool:
-    """저장된 이력이 없거나, 겹치는 날 종가가 하나라도 다르면 True - 액면분할·증자로 수정주가 기준이
-    바뀌었거나 다른 출처 값이 남아 있다는 뜻이라 5년치를 다시 받아 덮어써야 한다."""
-    if not stored:
-        return True
-    return any(d.date() in stored and stored[d.date()] != int(c) for d, c in fetched_close.items())
-
-
-def fill_missing_ohl(df):
-    df = df.copy()
-    for col in ("Open", "High", "Low"):
-        if col in df:
-            df[col] = df[col].where(df[col] > 0, df["Close"])
-    return df.fillna({"Volume": 0})
-
-
-def fetch_price_history(stock):
-    """단일 종목 가격 수집 (ThreadPoolExecutor에서 호출)"""
-    ticker = stock["ticker"]
-    now = datetime.datetime.now()
-
-    try:
-        df = fetch_krx_ohlcv(ticker, now - datetime.timedelta(days=PRICE_RECENT_DAYS), now)
-        if not df.empty:
-            confirmed = df[df.index < confirmed_until()]["Close"]
-            if needs_full_refetch(confirmed, stored_closes(ticker, df.index.min().date()) if len(confirmed) else {}):
-                logger.info(f"{ticker}: 저장된 종가와 다름 또는 이력 없음 - {config.PRICE_HISTORY_DAYS}일치 다시 받음")
-                df = fetch_krx_ohlcv(ticker, now - datetime.timedelta(days=config.PRICE_HISTORY_DAYS), now)
-    except Exception as e:
-        logger.error(f"{ticker} 가격 데이터 조회 실패: {e}")
-        return ticker, False
-
-    if df is None or df.empty:
-        logger.warning(f"{ticker}: 가격 데이터 없음")
-        return ticker, False
-
-    # 종가 없는 날은 버린다(종가 0도 가격이 아니라 빈 값). 시가/고가/저가가 비거나 0인 날(KRX는 거래정지일에 0을 준다)은
-    # 체결이 없던 날이라 종가로 채운다 - 0으로 두면 상세 화면 "기간 최저가"가 0원이 된다
-    df = fill_missing_ohl(df.dropna(subset=["Close"]))
-    df = df[df["Close"] > 0]
-    df = df[df.index < confirmed_until()]
-
-    rows = []
-    for date, row in df.iterrows():
-        rows.append({
-            "ticker": ticker,
-            "date": date.strftime("%Y-%m-%d"),
-            "open": int(row.get("Open", 0)),
-            "high": int(row.get("High", 0)),
-            "low": int(row.get("Low", 0)),
-            "close": int(row.get("Close", 0)),
-            "volume": int(row.get("Volume", 0)),
-        })
-
-    if rows:
-        insert_price_rows(rows)
-
-    return ticker, True
+def fetch_open_api_days(days):
+    """{날짜: 전 종목 행}. 실패하면 거기서 멈춘다 (뒤 날짜만 저장되면 앞 날짜가 영영 빠지므로)."""
+    fetched = {}
+    for d in days:
+        try:
+            rows = krx_openapi.fetch_day(d)
+        except krx_openapi.OpenApiError as e:
+            logger.error(f"KRX Open API 시세 실패 - {d}부터 다음 실행에 다시: {e}")
+            break
+        if rows:
+            fetched[d] = rows
+    return fetched
 
 
 # 종목별이 아닌, 그날 전체 시장에 공통으로 적용되는 거시 지표.
@@ -362,25 +287,19 @@ def run():
     start = datetime.datetime.now()
 
     try:
-        top_stocks = get_top_n_stocks()
-        processed = 0
-        total = len(top_stocks)
-
-        # 병렬로 가격 데이터 수집 - KRX는 10개 동시로 수백 건을 보내면 차단한다(2026-12-13, D27).
-        # 동시 2개·간격 0.3초는 krx_guard가 지킨다. 차단 표시가 있으면 시세는 건너뛴다(요청 없이 100건 실패만 쌓이지 않게)
-        reason = krx_guard.offline_reason()
-        if reason:
-            logger.error(f"KRX 시세 수집 건너뜀: {reason}")
-            top_stocks_for_price = []
+        if os.environ.get("CHOK_KRX_OFFLINE") == "1":
+            logger.error("KRX 시세 수집 건너뜀: CHOK_KRX_OFFLINE=1")
+            fetched = {}
         else:
-            top_stocks_for_price = top_stocks
-        with ThreadPoolExecutor(max_workers=2) as executor:
-            futures = {executor.submit(fetch_price_history, s): s for s in top_stocks_for_price}
-            for i, future in enumerate(as_completed(futures), 1):
-                ticker, success = future.result()
-                if success:
-                    processed += 1
-                logger.info(f"[{i}/{total}] {ticker} 완료")
+            fetched = fetch_open_api_days(price_days(max_price_date(), confirmed_until()))
+        top_stocks = get_top_n_stocks(day_rows=fetched[max(fetched)] if fetched else None)
+        total = len(top_stocks)
+        tickers = {s["ticker"] for s in top_stocks}
+        # ponytail: 새로 들어온 종목도 그날부터만 쌓인다 (과거 5년치는 날짜별 호출이라 안 받음). 분석에 이력이 필요하면 따로 채운다
+        for d, rows in sorted(fetched.items()):
+            insert_price_rows([{**r, "date": d.isoformat()} for r in rows if r["ticker"] in tickers])
+        processed = len(tickers & {r["ticker"] for r in fetched[max(fetched)]}) if fetched else 0
+        logger.info(f"시세 저장: {', '.join(map(str, sorted(fetched))) or '새 날짜 없음'}")
 
         try:
             update_issuance([s["ticker"] for s in top_stocks])
