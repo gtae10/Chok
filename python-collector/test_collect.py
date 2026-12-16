@@ -6,7 +6,8 @@ import numpy as np
 import pandas as pd
 
 import experiment_dart_events
-from collect import KST, compute_issuance, confirmed_until, fill_missing_ohl, needs_full_refetch, tag_event, update_dart_events
+import krx_openapi
+from collect import KST, compute_issuance, confirmed_until, price_days, tag_event, update_dart_events
 
 
 def frame(code, marcap):
@@ -15,17 +16,23 @@ def frame(code, marcap):
 
 
 if __name__ == "__main__":
-    # 시세: 이력 없음·종가 불일치(수정주가 기준 변경)면 5년치 다시, 같거나 저장 안 된 날만 있으면 최근분만 (D27)
-    closes = pd.Series([100, 102], index=pd.to_datetime(["2026-12-10", "2026-12-11"]))
-    d10, d11 = datetime.date(2026, 12, 10), datetime.date(2026, 12, 11)
-    assert needs_full_refetch(closes, {})
-    assert not needs_full_refetch(closes, {d10: 100, d11: 102})
-    assert not needs_full_refetch(closes, {d10: 100})          # 12-11은 아직 저장 전
-    assert needs_full_refetch(closes, {d10: 50, d11: 102})     # 분할 등으로 과거 종가가 달라짐
-    halted = fill_missing_ohl(pd.DataFrame({"Open": [0, 10, np.nan], "High": [0, 12, 11], "Low": [0, 9, 9],
-                                            "Close": [918, 11, 10], "Volume": [0, 5, np.nan]}))
-    assert halted["Low"].tolist() == [918, 9, 9] and halted["Open"].tolist() == [918, 10, 10]   # 정지일·빈 칸은 종가
-    assert halted["Volume"].tolist() == [0, 5, 0]
+    # Open API 행: 체결 없는 날 0인 시가/고가/저가는 종가로, 종가 없는 행은 버림 (D38)
+    got = krx_openapi.parse([
+        {"ISU_CD": "005930", "ISU_NM": "삼성전자", "TDD_CLSPRC": "171700", "TDD_OPNPRC": "174500", "TDD_HGPRC": "176400",
+         "TDD_LWPRC": "169400", "ACC_TRDVOL": "20942419", "MKTCAP": "1003806036993600"},
+        {"ISU_CD": "000001", "TDD_CLSPRC": "918", "TDD_OPNPRC": "0", "TDD_HGPRC": "0", "TDD_LWPRC": "0", "ACC_TRDVOL": "0", "MKTCAP": "1"},
+        {"ISU_CD": "000002", "TDD_CLSPRC": "-", "MKTCAP": "1"},
+    ], "KOSPI")
+    assert [r["ticker"] for r in got] == ["005930", "000001"], got
+    assert got[0]["close"] == 171700 and got[0]["market_cap"] == 1003806036993600 and got[0]["market"] == "KOSPI"
+    assert (got[1]["open"], got[1]["high"], got[1]["low"], got[1]["volume"]) == (918, 918, 918, 0)
+
+    # 받을 날짜: 마지막 저장일 다음 평일부터 확정일 전날까지, 너무 오래됐으면 최근 30일만
+    d = datetime.date
+    assert price_days(d(2026, 12, 11), pd.Timestamp("2026-12-17")) == [d(2026, 12, 14), d(2026, 12, 15), d(2026, 12, 16)]
+    assert price_days(d(2026, 12, 16), pd.Timestamp("2026-12-17")) == []
+    assert price_days(d(2026, 1, 1), pd.Timestamp("2026-12-17"))[0] == d(2026, 11, 17)
+    assert price_days(None, pd.Timestamp("2026-12-17"))[-1] == d(2026, 12, 16)
 
     # DART 태그 묶음: 정정·자회사 공시 제외, 소각은 취득과 묶고 EB는 희석 쪽 (PROJECT_PLAN D21)
     assert tag_event("주요사항보고서(자기주식취득결정)") == "buyback"
@@ -58,10 +65,11 @@ if __name__ == "__main__":
     utc_noon = datetime.datetime(2026, 9, 30, 3, 0, tzinfo=datetime.timezone.utc)  # = KST 12:00
     assert confirmed_until(utc_noon.astimezone(KST)) == pd.Timestamp("2026-09-30")
 
-    # 장중 StockListing 시총이 0이면 목록 순서 대신 DB의 직전 시총 상위를 쓴다 (DB 쓰기는 가짜로 막음)
+    # 시총 상위: 새로 받은 날 행이 있으면 시총순, 없으면 DB의 직전 시총 상위 (DB 쓰기는 가짜로 막음)
     import collect
-    collect.fdr.StockListing = lambda m: pd.DataFrame({"Code": ["000120", "001040"], "Name": ["a", "b"], "Marcap": [0, 0]})
     collect.last_top_n_stocks = lambda n: [{"ticker": "005930", "name": "삼성전자", "market": "KOSPI", "market_cap": 1}]
     collect.upsert_stock = lambda *a: None
     assert [s["ticker"] for s in collect.get_top_n_stocks(2)] == ["005930"]
+    rows = [{"ticker": t, "name": t, "market": "KOSDAQ", "market_cap": c} for t, c in (("A", 5), ("B", 9), ("C", 7))]
+    assert [s["ticker"] for s in collect.get_top_n_stocks(2, rows)] == ["B", "C"]
     print("collect self-check passed")

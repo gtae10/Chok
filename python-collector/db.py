@@ -77,11 +77,13 @@ def stored_closes(ticker, since):
     return rows
 
 def last_top_n_stocks(n):
-    """시총이 저장된 종목 중 상위 n개 (직전 정상 수집 결과). 시총 0인 행은 장중 목록에서 잘못 들어온 것."""
+    """직전 상위 목록(가장 최근 base_date) 중 시총 상위 n개 - 분석 쪽(StockRepository)과 같은 집합.
+    시총 0인 행은 장중 목록에서 잘못 들어온 것."""
     with get_conn() as conn:
         cur = conn.cursor(dictionary=True)
         cur.execute("SELECT ticker, name, market, market_cap FROM stocks "
-                    "WHERE market_cap > 0 ORDER BY market_cap DESC LIMIT %s", (n,))
+                    "WHERE market_cap > 0 AND base_date = (SELECT MAX(base_date) FROM stocks) "
+                    "ORDER BY market_cap DESC LIMIT %s", (n,))
         rows = cur.fetchall()
         cur.close()
     return rows
@@ -135,6 +137,16 @@ def upsert_short_rows(rows):
             rows
         )
         cur.close()
+
+
+def max_price_date():
+    """price_history에 저장된 가장 최근 trade_date (datetime.date). 비어 있으면 None."""
+    with get_conn() as conn:
+        cur = conn.cursor()
+        cur.execute("SELECT MAX(trade_date) FROM price_history")
+        (value,) = cur.fetchone()
+        cur.close()
+    return value
 
 
 def max_short_trade_date():

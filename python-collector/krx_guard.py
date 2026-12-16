@@ -48,7 +48,7 @@ def blocked_until():
 def offline_reason():
     """KRX에 요청하면 안 되는 이유 (없으면 None)."""
     if WEB_SCRAPING_PAUSED:
-        return "KRX 웹 수집 중지 (약관상 자동화 수집 금지, Open API 전환 대기 - D36)"
+        return "KRX 웹 수집 중지 (약관상 자동화 수집 금지 - D36, 시세는 Open API - D38)"
     if os.environ.get("CHOK_KRX_OFFLINE") == "1":
         return "CHOK_KRX_OFFLINE=1"
     until = blocked_until()
