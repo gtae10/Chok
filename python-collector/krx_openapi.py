@@ -38,12 +38,15 @@ def parse(rows, market):
     return out
 
 
-def fetch_day(day: datetime.date):
-    """그날 두 시장 전 종목. 휴장일·아직 발표 전이면 빈 목록. 키가 없거나 거부되면 OpenApiError."""
+def fetch_day_raw(day: datetime.date):
+    """그날 시장별 API 원본 행 {market: [행]}. 휴장일·아직 발표 전이면 빈 목록. 키가 없거나 거부되면 OpenApiError.
+    CHOK_KRX_OFFLINE=1이면 요청하지 않는다(확인·테스트 실행)."""
+    if os.environ.get("CHOK_KRX_OFFLINE") == "1":
+        raise OpenApiError("CHOK_KRX_OFFLINE=1")
     key = os.environ.get("KRX_API_KEY", "").strip()
     if not key:
         raise OpenApiError("KRX_API_KEY 없음")
-    out = []
+    out = {}
     for market, svc in SERVICES.items():
         try:
             r = requests.get(URL.format(svc), params={"basDd": day.strftime("%Y%m%d")},
@@ -52,5 +55,10 @@ def fetch_day(day: datetime.date):
             raise OpenApiError(f"{market} {day} 요청 실패: {type(e).__name__}") from None
         if r.status_code != 200:
             raise OpenApiError(f"{market} {day} HTTP {r.status_code}: {r.text[:100]}")
-        out += parse(r.json().get("OutBlock_1", []), market)
+        out[market] = r.json().get("OutBlock_1", [])
     return out
+
+
+def fetch_day(day: datetime.date):
+    """그날 두 시장 전 종목 (parse 형식)."""
+    return [row for market, rows in fetch_day_raw(day).items() for row in parse(rows, market)]

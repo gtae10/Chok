@@ -120,43 +120,48 @@ MIN_FOLD_TEST = 20
 # 생존편향 제거용 point-in-time 유니버스 (README 검증 과정 11번).
 # price_history는 "오늘 기준" 시총 상위 종목의 과거 가격이라, 과거 검증 대상이 "결국 대형주가
 # 된 종목"으로 치우친다. 학습/검증은 FinanceData/marcap 형식 파일(KRX 전 종목 일별 시총·등락률,
-# 2026-12-08부터 pykrx로 이어 붙임 - D24)으로 "각 날짜마다 그날의 KOSPI+KOSDAQ 시총 상위 TOP_N"만 쓴다. 서빙(대시보드)은 오늘의
+# 2026-12-08부터 pykrx, D38부터 KRX Open API로 이어 붙임)으로 "각 날짜마다 그날의 KOSPI+KOSDAQ 시총 상위 TOP_N"만 쓴다. 서빙(대시보드)은 오늘의
 # 상위 종목을 보여주는 게 맞으므로 collect.py/price_history는 그대로 둔다.
 MARCAP_DIR = os.path.join("data", "marcap")
 PIT_TOP_N = config.TOP_N_STOCKS  # collect.py의 유니버스 크기와 동일
 PIT_YEARS_BACK = 5  # price_history(PRICE_HISTORY_DAYS=1825)와 같은 5년
 
-# pykrx 열 → marcap 열. Name·Dept·MarketId·Rank 등 나머지 marcap 열은 쓰는 곳이 없어 비워 둔다
-KRX_COLS = {"종가": "Close", "시가": "Open", "고가": "High", "저가": "Low", "거래량": "Volume",
-            "거래대금": "Amount", "등락률": "ChangesRatio", "시가총액": "Marcap", "상장주식수": "Stocks"}
+# KRX Open API 일별매매정보 열 → marcap 열. Name·Dept·MarketId·Rank 등 나머지 marcap 열은 쓰는 곳이 없어 비워 둔다
+OPENAPI_COLS = {"TDD_CLSPRC": "Close", "TDD_OPNPRC": "Open", "TDD_HGPRC": "High", "TDD_LWPRC": "Low",
+                "ACC_TRDVOL": "Volume", "ACC_TRDVAL": "Amount", "FLUC_RT": "ChangesRatio", "MKTCAP": "Marcap",
+                "LIST_SHRS": "Stocks"}
 
 
-def krx_day(cap: pd.DataFrame, ohlcv: pd.DataFrame, market: str, date) -> pd.DataFrame:
-    """pykrx 하루치 시가총액(cap)·전종목 시세(ohlcv) → marcap 행. 휴장일(KRX가 전부 0을 줌)이면 빈 표."""
-    if cap.empty or cap["시가총액"].sum() == 0:
+def openapi_day(rows, market: str, date) -> pd.DataFrame:
+    """Open API 하루치 원본 행 → marcap 행. 휴장일·발표 전(빈 목록)이면 빈 표."""
+    if not rows:
         return pd.DataFrame()
-    df = cap.join(ohlcv[["시가", "고가", "저가", "등락률"]]).rename(columns=KRX_COLS).astype(float)
-    df["Code"], df["Market"], df["Date"] = df.index.astype(str), market, pd.Timestamp(date)
-    return df.reset_index(drop=True)
+    df = pd.DataFrame(rows)
+    out = df[list(OPENAPI_COLS)].rename(columns=OPENAPI_COLS).apply(
+        lambda c: pd.to_numeric(c.astype(str).str.replace(",", ""), errors="coerce")).astype(float)  # 기존 파일과 같은 float
+    out["Code"], out["Market"], out["Date"] = df["ISU_CD"].astype(str), market, pd.Timestamp(date)
+    return out
 
 
 def append_marcap_days(path: str, year: int, end) -> int:
-    """파일의 마지막 날짜 다음부터 end까지 빠진 거래일을 pykrx로 받아 덧붙이고, 추가한 거래일 수를 돌려준다.
-    pykrx도 marcap 원본과 같은 KRX 전종목 시세 화면을 읽는다(2026-12-04 935종목 시총·주식수·등락률 일치 확인).
-    KRX 로그인 필요(환경변수 KRX_ID / KRX_PW, forward_signals inst20과 같음)."""
-    from pykrx import stock
+    """파일의 마지막 날짜 다음부터 end까지 빠진 거래일을 KRX Open API로 받아 덧붙이고, 추가한 거래일 수를 돌려준다.
+    D24(2026-12-08)부터 pykrx 웹으로 이어 붙이다가 D36(약관상 웹 수집 중지)으로 D38부터 Open API.
+    KONEX는 승인 안 받음 - 학습은 KOSPI·KOSDAQ만 쓴다. 한 날짜라도 실패하면 그 앞까지만 저장한다."""
+    import krx_openapi
     old = pd.read_parquet(path) if os.path.exists(path) else pd.DataFrame()
     start = old["Date"].max() + pd.Timedelta(days=1) if len(old) else pd.Timestamp(year, 1, 1)
-    # pykrx에는 KOSDAQ GLOBAL 같은 세부 표기가 없어, 이미 있는 종목은 기존 표기를 이어 쓴다(학습 유니버스가 안 바뀌게)
+    # 이미 있는 종목은 기존 표기(KOSDAQ GLOBAL 등)를 이어 쓴다(학습 유니버스가 안 바뀌게)
     known = old.sort_values("Date").groupby("Code")["Market"].last() if len(old) else pd.Series(dtype=str)
     days = []
-    for d in pd.bdate_range(start, min(pd.Timestamp(end), pd.Timestamp(year, 12, 31))):
-        ymd = d.strftime("%Y%m%d")
-        for market in ("KOSPI", "KOSDAQ", "KONEX"):
-            day = krx_day(stock.get_market_cap(ymd, market=market), stock.get_market_ohlcv(ymd, market=market), market, d)
-            if len(day):
-                day["Market"] = day["Code"].map(known).fillna(day["Market"])
-                days.append(day)
+    try:
+        for d in pd.bdate_range(start, min(pd.Timestamp(end), pd.Timestamp(year, 12, 31))):
+            for market, rows in krx_openapi.fetch_day_raw(d.date()).items():
+                day = openapi_day(rows, market, d)
+                if len(day):
+                    day["Market"] = day["Code"].map(known).fillna(day["Market"])
+                    days.append(day)
+    except krx_openapi.OpenApiError as e:
+        log.warning("marcap %d: Open API 실패 - 받은 날까지만 저장: %s", year, e)
     if not days:
         return 0
     new = pd.concat(days, ignore_index=True)
@@ -168,7 +173,7 @@ def append_marcap_days(path: str, year: int, end) -> int:
 def ensure_marcap_files(years) -> None:
     """marcap-{year}.parquet = KRX 전 종목 일별 시세·시총(FinanceData/marcap 형식).
     원본 GitHub 저장소가 2026-12-08 사라져(R5, D24) 올해 파일(1월엔 작년 파일도)은 빠진 거래일을
-    pykrx로 덧붙이고, 그보다 오래된 해는 있는 파일만 쓴다. 갱신에 실패해도 파일이 있으면 그걸로
+    KRX Open API로 덧붙이고(D38), 그보다 오래된 해는 있는 파일만 쓴다. 갱신에 실패해도 파일이 있으면 그걸로
     진행한다(며칠 늦은 데이터일 뿐)."""
     os.makedirs(MARCAP_DIR, exist_ok=True)
     now = datetime.now()

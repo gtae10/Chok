@@ -35,7 +35,7 @@
 
 ## 주요 기능
 
-- 시가총액 상위 100개 종목 자동 수집 (FinanceDataReader)
+- 시가총액 상위 100개 종목 자동 수집 (KRX Open API 일별매매정보)
 - 기술적 지표 계산: 이동평균(MA5/20/60), RSI, MACD, 볼린저밴드, **거래량비율 + OBV**
 - 네이버 금융 뉴스 크롤링 + LLM 감성 분석 (OpenAI 기본, Anthropic 선택: `chok.sentiment.provider`)
 - 기술점수 + 감성점수 가중 결합으로 최종 추천 등급 산출 (STRONG_BUY ~ STRONG_SELL)
@@ -60,7 +60,7 @@
 | Backend | Java 17, Spring Boot 3.4.0, Spring Data JPA |
 | Frontend | Thymeleaf, HTML/CSS, Vanilla JavaScript (SVG 차트, 프레임워크 없음) |
 | Database | MySQL 8.0 |
-| 데이터 수집 | Python, FinanceDataReader |
+| 데이터 수집 | Python, KRX Open API(시세·시총), FinanceDataReader(거시지표), OpenDART |
 | 모델링 | Python, scikit-learn (로지스틱 회귀) |
 | AI 분석 | OpenAI API (gpt-4o-mini) 또는 Anthropic API (`chok.sentiment.provider`) |
 | Build | Gradle |
@@ -76,7 +76,7 @@
 [Spring Boot 백엔드]
     │
     ├── ① 시세 수집 버튼 → Python 수집기 (ProcessBuilder)
-    │       └── FinanceDataReader → MySQL 적재
+    │       └── KRX Open API·FinanceDataReader·OpenDART → MySQL 적재
     │
     ├── ② 분석 실행 버튼 → 즉시 응답 + 백그라운드 실행 (AnalysisStatus 폴링)
     │       └── 스레드풀 병렬 처리 (종목 단위 동시 분석)
