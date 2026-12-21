@@ -8,6 +8,9 @@ import org.springframework.boot.builder.SpringApplicationBuilder;
 import org.springframework.context.ConfigurableApplicationContext;
 import org.springframework.scheduling.annotation.EnableScheduling;
 
+import javax.sql.DataSource;
+import java.sql.Connection;
+import java.sql.ResultSet;
 import java.util.Arrays;
 
 @SpringBootApplication
@@ -26,8 +29,16 @@ public class ChokApplication {
                 ConfigurableApplicationContext ctx = new SpringApplicationBuilder(ChokApplication.class)
                         .web(WebApplicationType.NONE)
                         .run(runArgs);
-                boolean ok = ctx.getBean(AnalysisScheduler.class).runNow();
-                exitCode = SpringApplication.exit(ctx, () -> ok ? 0 : 1);
+                // 노트북도 같은 DB(Tailscale)로 수집할 수 있어서 DB 잠금으로 동시에 한 곳만 돌린다.
+                // 연결을 닫으면(프로세스 종료 포함) MySQL이 잠금을 푼다. 3 = 다른 곳에서 수집 중이라 건너뜀
+                int code;
+                try (Connection lock = ctx.getBean(DataSource.class).getConnection();
+                     ResultSet rs = lock.createStatement().executeQuery("SELECT GET_LOCK('chok-run-once', 0)")) {
+                    boolean got = rs.next() && rs.getInt(1) == 1;
+                    if (!got) System.err.println("다른 PC가 수집 중 - 이번 실행은 건너뜀");
+                    code = !got ? 3 : ctx.getBean(AnalysisScheduler.class).runNow() ? 0 : 1;
+                }
+                exitCode = SpringApplication.exit(ctx, () -> code);
             } catch (Throwable t) {
                 t.printStackTrace(); // Error까지 잡아 무인 실행이 멈추거나 0으로 끝나지 않게
             } finally {

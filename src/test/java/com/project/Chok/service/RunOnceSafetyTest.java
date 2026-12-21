@@ -39,7 +39,7 @@ class RunOnceSafetyTest {
         List<SentimentResult> results = service.analyzeBatch("삼성전자", articles);
 
         assertThat(results).hasSize(45).noneMatch(SentimentResult::isFallback);
-        assertThat(maxTokens).hasSize(3).allMatch(t -> t < 3000); // 20 + 20 + 5, 잘리지 않을 크기
+        assertThat(maxTokens).hasSize(3).allMatch(t -> t <= 4500); // 20 + 20 + 5, 상한 안
     }
 
     private static RecommendationService.AnalysisResult result(int processed, int total, boolean snapshotOk,

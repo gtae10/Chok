@@ -17,7 +17,9 @@ services:
     ports:
       # 호스트 3306은 로컬에 이미 떠 있는 네이티브 MySQL이 점유 중 (충돌 확인됨) → 3307로 매핑.
       # 컨테이너 간 통신(app -> mysql:3306)은 도커 내부 네트워크를 쓰므로 이 매핑과 무관하게 정상 동작.
-      - "3307:3306"
+      # 127.0.0.1만 - 이 PC는 공인 IP라 0.0.0.0이면 인터넷에 열린다 (Docker 방화벽 규칙이 Public 허용).
+      # 노트북 등 다른 PC는 Tailscale로 붙는다: tailscale serve --bg --tcp 3307 tcp://127.0.0.1:3307 (docs/REMOTE_DB.md)
+      - "127.0.0.1:3307:3306"
     volumes:
       - chok-mysql-data:/var/lib/mysql
       - ./backup:/docker-entrypoint-initdb.d:ro
@@ -41,7 +43,7 @@ services:
         condition: service_healthy
         required: false      # local-db profile 을 켰을 때만 기다린다 (클라우드 DB 모드에선 mysql 이 없다)
     ports:
-      - "8080:8080"
+      - "127.0.0.1:8080:8080"
     volumes:
       # 컨테이너 밖에 둔다 - 예약 실행(docker compose run --rm app --run-once)이 끝나면 컨테이너는 지워지므로
       # 로그, 태그 성과 집계·모델(화면이 읽음), marcap·공시 캐시를 웹 컨테이너와 함께 쓴다

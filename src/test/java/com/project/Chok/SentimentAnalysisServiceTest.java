@@ -359,7 +359,7 @@ class SentimentAnalysisServiceTest {
 
         ArgumentCaptor<Integer> maxTokens = ArgumentCaptor.forClass(Integer.class);
         verify(openAiProvider).chat(anyString(), anyString(), maxTokens.capture());
-        assertThat(maxTokens.getValue()).isEqualTo(320); // 200 + 1*120
+        assertThat(maxTokens.getValue()).isEqualTo(400); // 200 + 1*200
     }
 
     @Test
@@ -375,7 +375,7 @@ class SentimentAnalysisServiceTest {
 
         ArgumentCaptor<Integer> maxTokens = ArgumentCaptor.forClass(Integer.class);
         verify(openAiProvider).chat(anyString(), anyString(), maxTokens.capture());
-        assertThat(maxTokens.getValue()).isEqualTo(800); // 200 + 5*120
+        assertThat(maxTokens.getValue()).isEqualTo(1200); // 200 + 5*200
     }
 
     @Test
@@ -385,7 +385,7 @@ class SentimentAnalysisServiceTest {
         when(openAiProvider.chat(anyString(), anyString(), anyInt()))
                 .thenReturn("{\"results\": [{\"index\":1,\"score\":0.0,\"label\":\"NEUTRAL\",\"summary\":\"ok\"}]}");
 
-        // 200 + 1*120 = 320 > 300이므로 하한에 걸리는 경우는 이론상 없지만,
+        // 200 + 1*200 = 400 > 300이므로 하한에 걸리는 경우는 이론상 없지만,
         // 공식이 항상 최소 300 이상을 보장하는지 회귀적으로 확인한다.
         service().analyzeBatch("삼성전자", List.of(article("헤드라인1")));
 
@@ -395,7 +395,7 @@ class SentimentAnalysisServiceTest {
     }
 
     @Test
-    @DisplayName("maxTokens는 상한(3000)을 넘지 않는다")
+    @DisplayName("maxTokens는 상한(4500)을 넘지 않는다")
     void maxTokens_capped_at_ceiling() {
         when(openAiProvider.isConfigured()).thenReturn(true);
         when(openAiProvider.chat(anyString(), anyString(), anyInt()))
@@ -410,6 +410,6 @@ class SentimentAnalysisServiceTest {
         ArgumentCaptor<Integer> maxTokens = ArgumentCaptor.forClass(Integer.class);
         // 50건은 20건씩 나눠 3번 호출된다
         verify(openAiProvider, times(3)).chat(anyString(), anyString(), maxTokens.capture());
-        assertThat(maxTokens.getAllValues()).allMatch(t -> t <= 3000);
+        assertThat(maxTokens.getAllValues()).allMatch(t -> t <= 4500);
     }
 }
