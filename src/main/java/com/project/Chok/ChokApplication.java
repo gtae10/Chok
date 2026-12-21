@@ -29,13 +29,13 @@ public class ChokApplication {
                 ConfigurableApplicationContext ctx = new SpringApplicationBuilder(ChokApplication.class)
                         .web(WebApplicationType.NONE)
                         .run(runArgs);
-                // 노트북도 같은 DB(Tailscale)로 수집할 수 있어서 DB 잠금으로 동시에 한 곳만 돌린다.
-                // 연결을 닫으면(프로세스 종료 포함) MySQL이 잠금을 푼다. 3 = 다른 곳에서 수집 중이라 건너뜀
+                // DB 잠금으로 같은 DB에 수집이 겹치지 않게 한다 (예약 실행 중 수동 실행 등).
+                // 연결을 닫으면(프로세스 종료 포함) MySQL이 잠금을 푼다. 3 = 이미 수집 중이라 건너뜀
                 int code;
                 try (Connection lock = ctx.getBean(DataSource.class).getConnection();
                      ResultSet rs = lock.createStatement().executeQuery("SELECT GET_LOCK('chok-run-once', 0)")) {
                     boolean got = rs.next() && rs.getInt(1) == 1;
-                    if (!got) System.err.println("다른 PC가 수집 중 - 이번 실행은 건너뜀");
+                    if (!got) System.err.println("이미 다른 수집이 도는 중 - 이번 실행은 건너뜀");
                     code = !got ? 3 : ctx.getBean(AnalysisScheduler.class).runNow() ? 0 : 1;
                 }
                 exitCode = SpringApplication.exit(ctx, () -> code);

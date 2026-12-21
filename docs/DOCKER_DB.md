@@ -33,24 +33,21 @@ PC에서 직접 돌리는 파이썬 스크립트(`evaluate_tags.py` 등)는 도�
 1. **수집은 한 번에 한 PC에서만 돌린다.** 태그 기록(`tag_snapshots`)은 분석을 돌린 날만 쌓이고, 소급해서 채우지 않는다.
 2. **`.env`와 `backup\`은 git에 올리지 않는다.**
 
-## 다른 PC에서 쓰기
+## PC 바꾸기 (데스크톱 <-> 노트북)
 
-1. Docker Desktop을 설치하고 저장소를 받는다. `application.properties`와 `.env`는 따로 복사한다.
-2. `docker compose --profile local-db up -d --build`를 실행한다. 볼륨이 비어 있을 때 한 번만, OneDrive로 동기화된 `backup\*.sql.gz`를 이름순으로 불러온다. 마지막 파일, 곧 최신 덤프가 남는다.
-3. 그 PC에서 `scripts\run-once-docker.ps1`로 수집하면 백업이 `backup\`에 생겨 OneDrive로 이 PC에 넘어온다.
+DB는 PC마다 따로 있다. 수집하는 PC를 넘길 때 `backup\` 덤프(OneDrive 동기화)로 데이터를 옮긴다.
 
-## 다른 PC가 대신 수집한 기록 합치기
+1. **넘겨주는 PC**: `powershell -ExecutionPolicy Bypass -File scripts\switch-pc.ps1 give`
+   - 지금 DB를 덤프하고 이 PC의 예약 작업을 끈다.
+   - OneDrive 업로드가 끝난 것을 확인한 뒤 PC를 끈다.
+2. **넘겨받는 PC**: OneDrive에 그 덤프가 내려온 것을 확인한 뒤 `powershell -ExecutionPolicy Bypass -File scripts\switch-pc.ps1 take`
+   - 도커 DB를 띄우고 `backup\`의 최신 덤프를 합친다. 이 PC에 없는 행만 넣고, 있는 행은 그대로 둔다.
+   - 합친 결과를 새 덤프로 남기고 예약 작업(08:30·18:30)을 켠다. 작업이 없으면 새로 만드는데, 이때는 관리자 PowerShell에서 실행해야 한다.
+   - 볼륨이 비어 있으면 처음 뜰 때 `backup\`의 덤프를 모두 불러오므로 몇 분 걸린다.
+3. 돌아올 때도 같은 순서를 반대로 밟는다.
 
-이 PC가 꺼져 있던 동안 다른 PC가 수집했다면, 이 PC를 다시 켠 뒤 아래를 실행한다.
-
-```powershell
-powershell -ExecutionPolicy Bypass -File scripts\merge-backup.ps1 backup\chok-YYYYMMDD-HHmm.sql.gz
-```
-
-- 경로를 생략하면 `backup\`의 최신 파일을 쓴다.
-- 덤프를 임시 DB `chok_merge`에 풀고, 테이블마다 같은 키(종목·날짜 등)의 기록이 이 PC에 **없는 행만** 넣는다.
-- 이미 있는 행은 건드리지 않고 이 PC의 기록을 우선한다. 여러 번 돌려도 중복되지 않는다.
-- 합친 뒤 `scripts\backup-db.ps1`로 새 백업을 남긴다.
+필요한 것: Docker Desktop, 저장소, `application.properties`·`.env`. 둘 다 OneDrive 폴더 안이라 같이 넘어간다.
+합치기만 따로 돌리려면 `scripts\merge-backup.ps1 [덤프 경로]`를 쓴다. 경로를 생략하면 최신 파일을 쓴다.
 
 ## 백업에서 되살리기
 
