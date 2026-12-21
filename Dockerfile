@@ -26,4 +26,9 @@ RUN python3 -m venv python-collector/.venv \
 COPY --from=build /app/build/libs/*.jar app.jar
 
 EXPOSE 8080
+# 힙을 고정값 대신 컨테이너가 볼 수 있는 메모리 비율로 잡는다 - PC 메모리가 작으면 작게, 크면 크게.
+# 웹 컨테이너와 예약 실행(run-once) 컨테이너가 같은 VM에서 동시에 뜰 수 있어 상한은 35%.
+# G1PeriodicGCInterval: 한가할 때 30초마다 GC해서 안 쓰는 힙을 OS에 돌려준다(분석 끝난 뒤 메모리를 계속 쥐고 있지 않게).
+# 바꾸려면 compose의 environment에 JAVA_TOOL_OPTIONS를 적으면 이 값을 덮어쓴다.
+ENV JAVA_TOOL_OPTIONS="-XX:+UseG1GC -XX:InitialRAMPercentage=2 -XX:MaxRAMPercentage=35 -XX:G1PeriodicGCInterval=30000"
 ENTRYPOINT ["java", "-jar", "app.jar"]
