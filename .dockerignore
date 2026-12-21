@@ -13,4 +13,3 @@ backup/
 
 # 키·비밀번호 파일
 .env
-remote-db.env

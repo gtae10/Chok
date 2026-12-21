@@ -63,6 +63,3 @@ sentiment-accuracy-report.csv
 
 # DB 덤프 (OneDrive 동기화로 보관, git에는 올리지 않음)
 backup/
-
-# 노트북 원격 DB 접속 정보 (비밀번호 포함)
-remote-db.env
