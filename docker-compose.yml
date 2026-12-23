@@ -68,9 +68,7 @@ services:
       SPRING_DATASOURCE_PASSWORD: ${CHOK_DB_PASSWORD:-${MYSQL_ROOT_PASSWORD:-chokDockerTest123}}
       # API 키·감성 제공자는 위 설정 파일 값을 쓴다 - 여기 기본값(CHANGE_ME)을 두면 파일의 실제 키를 덮어쓴다
       TZ: Asia/Seoul
-      # python-collector가 직접 읽는 키 (시세·공매도 = KRX 로그인, 공시 = OpenDART)
-      KRX_ID: ${KRX_ID:-}
-      KRX_PW: ${KRX_PW:-}
+      # python-collector가 직접 읽는 키 (시세·시총 = KRX Open API, 공시 = OpenDART). KRX 웹 로그인은 중지(D36)라 넘기지 않는다
       CHOK_KRX_OFFLINE: ${CHOK_KRX_OFFLINE:-}   # 1이면 KRX 요청 안 보냄 (확인용 실행)
       DART_API_KEY: ${DART_API_KEY:-}
       KRX_API_KEY: ${KRX_API_KEY:-}   # KRX Open API 인증키 (시세·시총, D38)

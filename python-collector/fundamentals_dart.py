@@ -88,13 +88,19 @@ def _quarter_end(year: int, q: int) -> pd.Timestamp:
     return pd.Timestamp(year, q * 3, 1) + pd.offsets.MonthEnd(0)
 
 
-def fetch_all(tickers, key: str) -> dict:
+def fetch_all(tickers, key: str, budget_seconds: float = None) -> dict:
+    """budget_seconds: 넘으면 남은 종목은 건너뛴다. 받은 것은 캐시에 남아 다음 실행이 이어 받는다
+    (수집기 300초 제한 안에서 돌 때 - 캐시가 비면 100종목에 18분 걸린다, 2026-12-23)."""
     os.makedirs(CACHE_DIR, exist_ok=True)
     codes = corp_codes(key)
     stats = {"calls": 0, "fails": 0, "no_corp": 0}
     today = pd.Timestamp(date.today())
     t0 = time.time()
     for i, t in enumerate(tickers, 1):
+        if budget_seconds and time.time() - t0 > budget_seconds:
+            stats["deferred"] = len(tickers) - i + 1
+            log.warning("DART 재무 갱신 시간 상한 %.0f초 - 남은 %d종목은 다음 실행에서", budget_seconds, stats["deferred"])
+            break
         if t not in codes:
             stats["no_corp"] += 1
             log.warning("DART 고유번호 없음: %s", t)
