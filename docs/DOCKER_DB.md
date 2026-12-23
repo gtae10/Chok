@@ -13,7 +13,7 @@
 
 로그는 `logs\run-docker.out`(스크립트), `logs\chok.log`(앱)에 남는다.
 종료 코드는 0이면 성공, 1이면 수집·분석 실패, 2면 백업 실패다.
-`backup\`은 OneDrive 안이라 클라우드에도 사본이 남는다.
+최신 덤프는 비공개 저장소 `gtae10/Chok-private`의 `backup` 브랜치에도 올라간다(저장소 옆 폴더 `..\Chok-private`가 있을 때). 이 브랜치는 항상 커밋 하나, 최신 덤프 하나만 둔다. OneDrive는 쓰지 않는다.
 
 설정은 `src/main/resources/application.properties`를 컨테이너에 읽기 전용으로 붙여 쓴다(API 키, `ddl-auto=update`).
 KRX·DART 키는 `.env`에서 넘긴다.
@@ -31,22 +31,22 @@ PC에서 직접 돌리는 파이썬 스크립트(`evaluate_tags.py` 등)는 도�
 ## 규칙
 
 1. **수집은 한 번에 한 PC에서만 돌린다.** 태그 기록(`tag_snapshots`)은 분석을 돌린 날만 쌓이고, 소급해서 채우지 않는다.
-2. **`.env`와 `backup\`은 git에 올리지 않는다.**
+2. **`.env`와 `backup\`은 이 공개 저장소에 올리지 않는다.** 덤프는 비공개 저장소 `Chok-private`로만 간다.
 
 ## PC 바꾸기 (데스크톱 <-> 노트북)
 
-DB는 PC마다 따로 있다. 수집하는 PC를 넘길 때 `backup\` 덤프(OneDrive 동기화)로 데이터를 옮긴다.
+DB는 PC마다 따로 있다. 수집하는 PC를 넘길 때 `Chok-private`의 `backup` 브랜치로 덤프를 옮긴다. 두 PC 모두 이 저장소 옆에 `Chok-private`를 clone 해 둔다(`gh repo clone gtae10/Chok-private`).
 
 1. **넘겨주는 PC**: `powershell -ExecutionPolicy Bypass -File scripts\switch-pc.ps1 give`
-   - 지금 DB를 덤프하고 이 PC의 예약 작업을 끈다.
-   - OneDrive 업로드가 끝난 것을 확인한 뒤 PC를 끈다.
-2. **넘겨받는 PC**: OneDrive에 그 덤프가 내려온 것을 확인한 뒤 `powershell -ExecutionPolicy Bypass -File scripts\switch-pc.ps1 take`
-   - 도커 DB를 띄우고 `backup\`의 최신 덤프를 합친다. 이 PC에 없는 행만 넣고, 있는 행은 그대로 둔다.
+   - 지금 DB를 덤프해 `Chok-private` `backup` 브랜치에 올리고, 이 PC의 예약 작업을 끈다.
+   - "Chok-private backup 브랜치에 올림"이 출력된 것을 확인한 뒤 PC를 끈다.
+2. **넘겨받는 PC**: `powershell -ExecutionPolicy Bypass -File scripts\switch-pc.ps1 take`
+   - `backup` 브랜치의 덤프를 `backup\`에 받고, 도커 DB를 띄워 그 덤프를 합친다. 이 PC에 없는 행만 넣고, 있는 행은 그대로 둔다.
    - 합친 결과를 새 덤프로 남기고 예약 작업(08:30·18:30)을 켠다. 작업이 없으면 새로 만드는데, 이때는 관리자 PowerShell에서 실행해야 한다.
    - 볼륨이 비어 있으면 처음 뜰 때 `backup\`의 덤프를 모두 불러오므로 몇 분 걸린다.
 3. 돌아올 때도 같은 순서를 반대로 밟는다.
 
-필요한 것: Docker Desktop, 저장소, `application.properties`·`.env`. 둘 다 OneDrive 폴더 안이라 같이 넘어간다.
+필요한 것: Docker Desktop, 이 저장소와 `Chok-private`, `application.properties`·`.env`. 키가 들어 있는 두 파일은 어디에도 올리지 않는다. 새 PC에서는 `.example`을 복사해 키를 직접 채운다.
 합치기만 따로 돌리려면 `scripts\merge-backup.ps1 [덤프 경로]`를 쓴다. 경로를 생략하면 최신 파일을 쓴다.
 
 ## 백업에서 되살리기
