@@ -21,7 +21,9 @@ $ErrorActionPreference = 'Continue'   # docker stderr 진행 메시지를 오류
 $priv = Join-Path (Split-Path -Parent $root) 'Chok-private'
 if (Test-Path (Join-Path $priv '.git')) {
     New-Item -ItemType Directory -Force (Join-Path $root 'backup') | Out-Null
-    cmd /c "git -C ""$priv"" fetch -q origin backup && git -C ""$priv"" archive origin/backup | tar -x -C ""$root\backup"""
+    # 파이프를 쓰면 archive가 실패해도 tar의 0이 남는다 - 파일로 받아 단계마다 실패를 잡는다
+    $tarFile = Join-Path $env:TEMP 'chok-backup.tar'
+    cmd /c "git -C ""$priv"" fetch -q origin backup && git -C ""$priv"" archive -o ""$tarFile"" origin/backup && ""$env:SystemRoot\System32\tar.exe"" -xf ""$tarFile"" -C ""$root\backup"""
     if ($LASTEXITCODE -ne 0) { throw "Chok-private backup 브랜치에서 덤프를 받지 못함" }
 } else { "경고: $priv 없음 - backup\ 에 이미 있는 덤프로 합친다" }
 cmd /c "docker compose --profile local-db up -d --build"
