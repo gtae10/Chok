@@ -325,8 +325,8 @@ function renderNews(list) {
     el.innerHTML = list.map(function(n) {
         const label = SENTIMENT_LABEL[n.sentimentLabel] || "중립";
         const cls = SENTIMENT_CLASS[n.sentimentLabel] || "sentiment-tag--neutral";
-        const headline = n.url
-            ? '<a href="' + n.url + '" target="_blank" rel="noopener">' + esc(n.headline) + '</a>'
+        const headline = /^https?:\/\//.test(n.url || "")
+            ? '<a href="' + esc(n.url) + '" target="_blank" rel="noopener">' + esc(n.headline) + '</a>'
             : esc(n.headline);
         return '<li class="news-item">' +
             '<div class="news-item__top">' +

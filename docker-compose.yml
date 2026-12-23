@@ -11,7 +11,7 @@ services:
     container_name: chok-mysql
     restart: unless-stopped
     environment:
-      MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD:-chokDockerTest123}
+      MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD:?.env에 MYSQL_ROOT_PASSWORD를 넣는다 - 공개 기본값은 쓰지 않는다}
       MYSQL_DATABASE: chok
       TZ: Asia/Seoul
     ports:
@@ -25,7 +25,7 @@ services:
     healthcheck:
       # TCP로 확인한다 - backup/ 덤프를 불러오는 동안엔 네트워크를 끈 임시 서버가 소켓으로만 응답해서
       # localhost(소켓) ping은 통과하고 앱은 접속 실패로 죽는다 (2026-12-14 확인). 덤프 불러오기는 몇 분 걸린다
-      test: ["CMD", "mysqladmin", "ping", "-h", "127.0.0.1", "--protocol=tcp", "-uroot", "-p${MYSQL_ROOT_PASSWORD:-chokDockerTest123}"]
+      test: ["CMD", "mysqladmin", "ping", "-h", "127.0.0.1", "--protocol=tcp", "-uroot", "-p${MYSQL_ROOT_PASSWORD}"]
       interval: 5s
       timeout: 5s
       start_period: 30s
@@ -61,16 +61,14 @@ services:
       DB_PORT: ${CHOK_DB_PORT:-3306}
       DB_NAME: ${CHOK_DB_NAME:-chok}
       DB_USER: ${CHOK_DB_USER:-root}
-      DB_PASSWORD: ${CHOK_DB_PASSWORD:-${MYSQL_ROOT_PASSWORD:-chokDockerTest123}}
+      DB_PASSWORD: ${CHOK_DB_PASSWORD:-${MYSQL_ROOT_PASSWORD}}
       # Spring Boot (application.properties의 spring.datasource.* 를 오버라이드)
       SPRING_DATASOURCE_URL: jdbc:mysql://${CHOK_DB_HOST:-mysql}:${CHOK_DB_PORT:-3306}/${CHOK_DB_NAME:-chok}?sslMode=${CHOK_DB_SSL_MODE:-DISABLED}&serverTimezone=Asia/Seoul&characterEncoding=UTF-8&allowPublicKeyRetrieval=true
       SPRING_DATASOURCE_USERNAME: ${CHOK_DB_USER:-root}
-      SPRING_DATASOURCE_PASSWORD: ${CHOK_DB_PASSWORD:-${MYSQL_ROOT_PASSWORD:-chokDockerTest123}}
+      SPRING_DATASOURCE_PASSWORD: ${CHOK_DB_PASSWORD:-${MYSQL_ROOT_PASSWORD}}
       # API 키·감성 제공자는 위 설정 파일 값을 쓴다 - 여기 기본값(CHANGE_ME)을 두면 파일의 실제 키를 덮어쓴다
       TZ: Asia/Seoul
-      # python-collector가 직접 읽는 키 (시세·공매도 = KRX 로그인, 공시 = OpenDART)
-      KRX_ID: ${KRX_ID:-}
-      KRX_PW: ${KRX_PW:-}
+      # python-collector가 직접 읽는 키 (시세·시총 = KRX Open API, 공시 = OpenDART). KRX 웹 로그인은 중지(D36)라 넘기지 않는다
       CHOK_KRX_OFFLINE: ${CHOK_KRX_OFFLINE:-}   # 1이면 KRX 요청 안 보냄 (확인용 실행)
       DART_API_KEY: ${DART_API_KEY:-}
       KRX_API_KEY: ${KRX_API_KEY:-}   # KRX Open API 인증키 (시세·시총, D38)

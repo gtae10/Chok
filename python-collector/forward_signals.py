@@ -146,7 +146,7 @@ def load_equity(tickers, asof) -> dict:
         log.warning("DART 키가 없어 캐시된 재무로만 bp 계산")
     if key:
         try:
-            log.info("DART 재무 갱신: %s", fetch_all(tickers, key))
+            log.info("DART 재무 갱신: %s", fetch_all(tickers, key, budget_seconds=60))
         except DartStop as e:
             log.error("DART 중단(%s) - 캐시된 재무로 bp 계산", e)
             key = ""
