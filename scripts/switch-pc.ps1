@@ -1,8 +1,9 @@
 ﻿# (UTF-8 BOM 저장) 수집 PC 넘기기 - 수집은 한 번에 한 PC에서만 (docs/DOCKER_DB.md "PC 바꾸기")
 #   넘겨주는 PC: powershell -ExecutionPolicy Bypass -File scripts\switch-pc.ps1 give
-#     -> 지금 DB를 backup\ 에 덤프하고 이 PC의 예약 작업을 끈다. OneDrive 업로드가 끝난 뒤 PC를 끈다.
+#     -> 지금 DB를 backup\ 에 덤프해 Chok-private backup 브랜치에 올리고, 이 PC의 예약 작업을 끈다.
 #   넘겨받는 PC: powershell -ExecutionPolicy Bypass -File scripts\switch-pc.ps1 take
-#     -> 도커 DB를 띄우고 backup\ 최신 덤프를 합친 뒤(이 PC에 없는 행만) 예약 작업을 켠다.
+#     -> Chok-private backup 브랜치의 덤프를 받아 도커 DB에 합친 뒤(이 PC에 없는 행만) 예약 작업을 켠다.
+#   두 PC 모두 저장소 옆 폴더에 ..\Chok-private 를 clone 해 둔다 (gh repo clone gtae10/Chok-private).
 param([Parameter(Mandatory)][ValidateSet('give', 'take')][string]$Mode)
 $ErrorActionPreference = 'Stop'
 $root = Split-Path -Parent $PSScriptRoot
@@ -12,11 +13,17 @@ $task = 'Chok Server'
 if ($Mode -eq 'give') {
     & (Join-Path $PSScriptRoot 'backup-db.ps1')
     if (Get-ScheduledTask -TaskName $task -ErrorAction SilentlyContinue) { Disable-ScheduledTask -TaskName $task | Out-Null; "예약 작업 끔: $task" }
-    'OneDrive 아이콘에서 업로드가 끝난 것을 확인하고 PC를 끄세요.'
+    '위에 "Chok-private backup 브랜치에 올림"이 보이면 PC를 끄세요. 경고가 보이면 backup\ 최신 덤프를 다른 방법으로 옮겨야 합니다.'
     exit 0
 }
 
 $ErrorActionPreference = 'Continue'   # docker stderr 진행 메시지를 오류로 보지 않게
+$priv = Join-Path (Split-Path -Parent $root) 'Chok-private'
+if (Test-Path (Join-Path $priv '.git')) {
+    New-Item -ItemType Directory -Force (Join-Path $root 'backup') | Out-Null
+    cmd /c "git -C ""$priv"" fetch -q origin backup && git -C ""$priv"" archive origin/backup | tar -x -C ""$root\backup"""
+    if ($LASTEXITCODE -ne 0) { throw "Chok-private backup 브랜치에서 덤프를 받지 못함" }
+} else { "경고: $priv 없음 - backup\ 에 이미 있는 덤프로 합친다" }
 cmd /c "docker compose --profile local-db up -d --build"
 if ($LASTEXITCODE -ne 0) { throw "compose up 실패 - Docker Desktop이 떠 있는지 확인" }
 & (Join-Path $PSScriptRoot 'merge-backup.ps1')

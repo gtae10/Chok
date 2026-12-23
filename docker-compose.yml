@@ -47,7 +47,7 @@ services:
       # 컨테이너 밖에 둔다 - 예약 실행(docker compose run --rm app --run-once)이 끝나면 컨테이너는 지워지므로
       # 로그, 태그 성과 집계·모델(화면이 읽음), marcap·공시 캐시를 웹 컨테이너와 함께 쓴다
       - ./logs:/app/logs
-      # 로컬 실행과 같은 설정 파일 (git 제외, OneDrive로 PC 간 동기화). 이미지엔 넣지 않는다(.dockerignore - 키 포함).
+      # 로컬 실행과 같은 설정 파일 (git 제외, PC마다 직접 채운다). 이미지엔 넣지 않는다(.dockerignore - 키 포함).
       # Spring은 ./config/application.properties를 자동으로 읽고, 아래 environment가 그 값을 덮어쓴다
       - ./src/main/resources/application.properties:/app/config/application.properties:ro
       # python-collector는 키(chok.dart.api-key)를 ../src/main/resources/ 에서 찾는다
