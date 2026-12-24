@@ -248,137 +248,137 @@
   "live": {
     "5": {
       "MOMENTUM_TOP20": {
-        "events": 479,
-        "dates": 22,
-        "allDatesMean": -0.0044,
-        "windows": 5,
-        "windowMean": 0.0159,
-        "windowsExpectedSign": 4,
-        "verdict": "창 부족"
+        "events": 539,
+        "dates": 25,
+        "allDatesMean": -0.0042,
+        "windows": 6,
+        "windowMean": 0.0172,
+        "windowsExpectedSign": 5,
+        "verdict": "통과"
       },
       "LOW_VOL20": {
-        "events": 379,
-        "dates": 22,
-        "allDatesMean": -0.0021,
-        "windows": 5,
-        "windowMean": -0.0276,
+        "events": 443,
+        "dates": 25,
+        "allDatesMean": -0.003,
+        "windows": 6,
+        "windowMean": -0.0278,
         "windowsExpectedSign": 1,
-        "verdict": "창 부족"
+        "verdict": "불통과"
       },
       "ISSUANCE_UP": {
-        "events": 131,
-        "dates": 22,
-        "allDatesMean": -0.0035,
-        "windows": 5,
-        "windowMean": -0.002,
-        "windowsExpectedSign": 2,
-        "verdict": "창 부족"
+        "events": 148,
+        "dates": 25,
+        "allDatesMean": -0.0046,
+        "windows": 6,
+        "windowMean": -0.0052,
+        "windowsExpectedSign": 3,
+        "verdict": "불통과"
       },
       "BUYBACK": {
-        "events": 411,
-        "dates": 22,
-        "allDatesMean": -0.0099,
-        "windows": 5,
-        "windowMean": -0.0269,
+        "events": 467,
+        "dates": 25,
+        "allDatesMean": -0.0078,
+        "windows": 6,
+        "windowMean": -0.0235,
         "windowsExpectedSign": 0,
-        "verdict": "창 부족"
+        "verdict": "불통과"
       },
       "NEWS_POS": {
-        "events": 87,
-        "dates": 20,
-        "allDatesMean": 0.0094,
-        "windows": 5,
-        "windowMean": 0.0557,
+        "events": 101,
+        "dates": 23,
+        "allDatesMean": 0.0059,
+        "windows": 6,
+        "windowMean": 0.0462,
         "windowsExpectedSign": 5,
-        "verdict": "창 부족"
+        "verdict": "통과"
       },
       "NEWS_NEG": {
-        "events": 27,
-        "dates": 12,
-        "allDatesMean": 0.0053,
+        "events": 33,
+        "dates": 15,
+        "allDatesMean": 0.007,
         "windows": 5,
         "windowMean": -0.0055,
         "windowsExpectedSign": 3,
         "verdict": "창 부족"
       },
       "BREAKOUT_52W": {
-        "events": 12,
-        "dates": 10,
-        "allDatesMean": -0.0952,
-        "windows": 4,
-        "windowMean": -0.0325,
+        "events": 14,
+        "dates": 12,
+        "allDatesMean": -0.0923,
+        "windows": 5,
+        "windowMean": -0.0473,
         "windowsExpectedSign": 2,
         "verdict": "창 부족"
       },
       "DART_BUYBACK": {
-        "events": 151,
-        "dates": 13,
-        "allDatesMean": 0.0128,
-        "windows": 3,
-        "windowMean": 0.0103,
-        "windowsExpectedSign": 2,
+        "events": 172,
+        "dates": 15,
+        "allDatesMean": 0.0103,
+        "windows": 4,
+        "windowMean": 0.0119,
+        "windowsExpectedSign": 3,
         "verdict": "창 부족"
       },
       "DART_DILUTION": {
-        "events": 30,
-        "dates": 13,
-        "allDatesMean": 0.0104,
-        "windows": 3,
-        "windowMean": 0.0083,
+        "events": 36,
+        "dates": 15,
+        "allDatesMean": 0.0064,
+        "windows": 4,
+        "windowMean": 0.01,
         "windowsExpectedSign": 1,
         "verdict": "창 부족"
       }
     },
     "20": {
       "MOMENTUM_TOP20": {
-        "events": 206,
-        "dates": 9,
-        "allDatesMean": -0.0394,
+        "events": 226,
+        "dates": 10,
+        "allDatesMean": -0.0316,
         "windows": 2,
         "windowMean": -0.0073,
         "windowsExpectedSign": 1,
         "verdict": "창 부족"
       },
       "LOW_VOL20": {
-        "events": 138,
-        "dates": 9,
-        "allDatesMean": 0.0264,
+        "events": 158,
+        "dates": 10,
+        "allDatesMean": 0.0104,
         "windows": 2,
         "windowMean": 0.0226,
         "windowsExpectedSign": 1,
         "verdict": "창 부족"
       },
       "ISSUANCE_UP": {
-        "events": 56,
-        "dates": 9,
-        "allDatesMean": -0.0355,
+        "events": 62,
+        "dates": 10,
+        "allDatesMean": -0.0307,
         "windows": 2,
         "windowMean": -0.0533,
         "windowsExpectedSign": 2,
         "verdict": "창 부족"
       },
       "BUYBACK": {
-        "events": 174,
-        "dates": 9,
-        "allDatesMean": 0.004,
+        "events": 193,
+        "dates": 10,
+        "allDatesMean": -0.0019,
         "windows": 2,
         "windowMean": -0.0015,
         "windowsExpectedSign": 1,
         "verdict": "창 부족"
       },
       "NEWS_POS": {
-        "events": 63,
-        "dates": 9,
-        "allDatesMean": -0.0471,
+        "events": 64,
+        "dates": 10,
+        "allDatesMean": -0.0227,
         "windows": 2,
         "windowMean": 0.0313,
         "windowsExpectedSign": 1,
         "verdict": "창 부족"
       },
       "NEWS_NEG": {
-        "events": 12,
-        "dates": 5,
-        "allDatesMean": 0.0548,
+        "events": 13,
+        "dates": 6,
+        "allDatesMean": 0.0714,
         "windows": 2,
         "windowMean": 0.0686,
         "windowsExpectedSign": 0,
@@ -394,12 +394,22 @@
         "verdict": "창 부족"
       },
       "DART_BUYBACK": {
-        "events": 0,
-        "verdict": "기록 없음"
+        "events": 12,
+        "dates": 1,
+        "allDatesMean": -0.0428,
+        "windows": 1,
+        "windowMean": -0.0428,
+        "windowsExpectedSign": 0,
+        "verdict": "창 부족"
       },
       "DART_DILUTION": {
-        "events": 0,
-        "verdict": "기록 없음"
+        "events": 4,
+        "dates": 1,
+        "allDatesMean": 0.0277,
+        "windows": 1,
+        "windowMean": 0.0277,
+        "windowsExpectedSign": 0,
+        "verdict": "창 부족"
       }
     },
     "50": {
@@ -476,17 +486,17 @@
       }
     }
   },
-  "liveAt": "2026-12-21T15:11:59+09:00",
+  "liveAt": "2026-12-24T13:10:32+09:00",
   "ksTrendLive": {
     "start": "2026-11-11",
-    "dataUntil": "2026-12-18",
+    "dataUntil": "2026-12-23",
     "signalDays": 0,
     "horizons": {
       "20": {
         "events": 0,
         "verdict": "판정 불가",
         "regimes": 0,
-        "baseline": 0.0041,
+        "baseline": 0.0297,
         "windows": 0
       },
       "50": {
@@ -499,18 +509,18 @@
   "liveNewsSameDayEntry": {
     "5": {
       "NEWS_POS": {
-        "events": 90,
-        "dates": 21,
-        "allDatesMean": 0.0114,
-        "windows": 5,
-        "windowMean": 0.036,
+        "events": 106,
+        "dates": 24,
+        "allDatesMean": 0.0079,
+        "windows": 6,
+        "windowMean": 0.0285,
         "windowsExpectedSign": 5,
-        "verdict": "창 부족"
+        "verdict": "통과"
       },
       "NEWS_NEG": {
-        "events": 29,
-        "dates": 13,
-        "allDatesMean": 0.0091,
+        "events": 35,
+        "dates": 16,
+        "allDatesMean": 0.0112,
         "windows": 5,
         "windowMean": 0.0181,
         "windowsExpectedSign": 1,
@@ -519,18 +529,18 @@
     },
     "20": {
       "NEWS_POS": {
-        "events": 63,
-        "dates": 9,
-        "allDatesMean": -0.039,
+        "events": 64,
+        "dates": 10,
+        "allDatesMean": -0.0112,
         "windows": 2,
         "windowMean": 0.0369,
         "windowsExpectedSign": 1,
         "verdict": "창 부족"
       },
       "NEWS_NEG": {
-        "events": 12,
-        "dates": 5,
-        "allDatesMean": 0.0632,
+        "events": 13,
+        "dates": 6,
+        "allDatesMean": 0.0879,
         "windows": 2,
         "windowMean": 0.0788,
         "windowsExpectedSign": 0,
