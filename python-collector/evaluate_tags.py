@@ -31,6 +31,7 @@ import numpy as np
 import pandas as pd
 
 import db
+from evaluate_hit_rate import SPLIT_JUMP
 from train_model import load_pit_price_history
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s [%(levelname)s] %(message)s")
@@ -195,12 +196,23 @@ def live() -> tuple:
         df["trade_date"] = pd.to_datetime(df["trade_date"])
     close = prices.pivot(index="trade_date", columns="ticker", values="close_price").astype(float).sort_index()
     tag_rows, recs = drop_stale_price_rows(tag_rows, recs, close.index)
+    tag_rows, recs, close = drop_split_tickers(tag_rows, recs, close)
     # 유니버스 = 태그가 기록된 날짜에 분석된 종목 전체
     recs = recs[recs["trade_date"].isin(tag_rows["trade_date"].unique())]
     universe = recs.groupby("trade_date")["ticker"].apply(set).to_dict()
     log.info("live: %s ~ %s, 태그 %d건", tag_rows["trade_date"].min().date(),
              tag_rows["trade_date"].max().date(), len(tag_rows))
     return summarize_with_news_lag(tag_rows, close, universe)
+
+
+def drop_split_tickers(tag_rows: pd.DataFrame, recs: pd.DataFrame, close: pd.DataFrame):
+    """태그 기록 기간에 하루 31% 넘게 움직인 종목(액면분할·재상장 의심)을 뺀다. Open API 시세는 수정주가가
+    아니라 분할하면 수익률이 수십 % 튄다. 적중률 계산(evaluate_hit_rate)과 같은 기준이고, 뺀 종목 수를 남긴다."""
+    since = close.loc[tag_rows["trade_date"].min():]
+    split = since.columns[(since.pct_change(fill_method=None).abs() > SPLIT_JUMP).any()]
+    log.info("분할 의심으로 제외: %d/%d종목 %s", len(split), since.shape[1], list(split))
+    return (tag_rows[~tag_rows["ticker"].isin(split)], recs[~recs["ticker"].isin(split)],
+            close.drop(columns=split))
 
 
 def drop_stale_price_rows(tag_rows: pd.DataFrame, recs: pd.DataFrame, trading_days: pd.Index):
