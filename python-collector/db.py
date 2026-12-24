@@ -76,6 +76,20 @@ def stored_closes(ticker, since):
         cur.close()
     return rows
 
+def price_dates_since(tickers, since):
+    """{(종목, 거래일)} - since 이후 price_history에 이미 있는 행. 새 종목 과거 시세 채우기에서 겹치지 않게 쓴다."""
+    tickers = list(tickers)
+    if not tickers:
+        return set()
+    with get_conn() as conn:
+        cur = conn.cursor()
+        cur.execute(f"SELECT ticker, trade_date FROM price_history WHERE trade_date >= %s "
+                    f"AND ticker IN ({', '.join(['%s'] * len(tickers))})", (since, *tickers))
+        rows = set(cur.fetchall())
+        cur.close()
+    return rows
+
+
 def last_top_n_stocks(n):
     """직전 상위 목록(가장 최근 base_date) 중 시총 상위 n개 - 분석 쪽(StockRepository)과 같은 집합.
     시총 0인 행은 장중 목록에서 잘못 들어온 것."""

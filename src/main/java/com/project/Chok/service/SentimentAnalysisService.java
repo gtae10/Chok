@@ -132,16 +132,46 @@ public class SentimentAnalysisService {
             return neutralList(articles.size(), "API 키 미설정");
         }
 
-        String userMessage = buildBatchUserMessage(stockName, articles);
-
-        String rawText;
+        List<SentimentResult> results;
         try {
-            rawText = callProvider(provider, userMessage, computeMaxTokens(articles.size()),
-                    "종목=" + stockName + ", 건수=" + articles.size());
+            results = new ArrayList<>(requestChunk(provider, stockName, articles));
         } catch (ProviderCallException e) {
             return neutralList(articles.size(), e.getMessage());
         }
+
+        // 응답이 잘못된 건(파싱 실패·누락·점수 형식 오류)만 한 번 다시 묻는다. API 오류(크레딧·인증)는
+        // 다시 물어도 같으니 묻지 않는다. 다시 물어도 잘못되면 중립 폴백을 그대로 둔다 (2026-12-19 index -1 4건)
+        List<Integer> retry = new ArrayList<>();
+        for (int i = 0; i < results.size(); i++) {
+            if (isMalformed(results.get(i))) retry.add(i);
+        }
+        if (retry.isEmpty()) return results;
+        log.warn("감성 응답 {}건이 잘못돼 다시 요청 (종목={})", retry.size(), stockName);
+        try {
+            List<SentimentResult> again = requestChunk(provider, stockName,
+                    retry.stream().map(articles::get).toList());
+            for (int k = 0; k < retry.size(); k++) {
+                if (!again.get(k).isFallback()) results.set(retry.get(k), again.get(k));
+            }
+        } catch (ProviderCallException e) {
+            // 첫 응답의 폴백을 그대로 둔다
+        }
+        return results;
+    }
+
+    private List<SentimentResult> requestChunk(LlmProvider provider, String stockName, List<NewsArticle> articles)
+            throws ProviderCallException {
+        String rawText = callProvider(provider, buildBatchUserMessage(stockName, articles),
+                computeMaxTokens(articles.size()), "종목=" + stockName + ", 건수=" + articles.size());
         return parseBatchResult(rawText, articles.size());
+    }
+
+    static final String PARSE_FAILED = "응답 파싱 실패";
+    static final String MISSING_IN_BATCH = "배치 응답에 누락됨";
+    static final String BAD_SCORE = "응답 점수 형식 오류";
+
+    private static boolean isMalformed(SentimentResult r) {
+        return r.isFallback() && List.of(PARSE_FAILED, MISSING_IN_BATCH, BAD_SCORE).contains(r.getSummary());
     }
 
     private LlmProvider resolveProvider() {
@@ -276,16 +306,19 @@ public class SentimentAnalysisService {
                     log.warn("배치 응답의 index가 범위를 벗어남: {}", index);
                     continue;
                 }
-                results[pos] = toSentimentResult(node);
+                JsonNode score = node.path("score");
+                boolean numeric = score.isNumber()
+                        || (score.isTextual() && score.asText().trim().matches("-?\\d+(\\.\\d+)?"));
+                results[pos] = numeric ? toSentimentResult(node) : SentimentResult.neutral(BAD_SCORE);
             }
         } catch (Exception e) {
             log.error("배치 응답 파싱 실패: {}", e.getMessage());
-            return neutralList(expectedCount, "응답 파싱 실패");
+            return neutralList(expectedCount, PARSE_FAILED);
         }
 
         for (int i = 0; i < expectedCount; i++) {
             if (results[i] == null) {
-                results[i] = SentimentResult.neutral("배치 응답에 누락됨");
+                results[i] = SentimentResult.neutral(MISSING_IN_BATCH);
             }
         }
         return List.of(results);

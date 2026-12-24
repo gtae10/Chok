@@ -9,7 +9,7 @@ import pandas as pd
 import config
 import krx_guard
 import krx_openapi
-from db import upsert_stock, last_top_n_stocks, max_price_date, insert_price_rows, upsert_market_indicator_rows, update_issuance_rows, update_dart_rows, upsert_short_rows, max_short_trade_date
+from db import upsert_stock, last_top_n_stocks, max_price_date, insert_price_rows, upsert_market_indicator_rows, update_issuance_rows, update_dart_rows, upsert_short_rows, max_short_trade_date, price_dates_since
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s [%(levelname)s] %(message)s")
 logger = logging.getLogger(__name__)
@@ -130,16 +130,44 @@ def compute_issuance(marcap: pd.DataFrame, tickers) -> dict:
     return out
 
 
-def update_issuance(tickers):
-    from train_model import ensure_marcap_files, MARCAP_DIR  # 학습용 marcap 캐시를 같이 쓴다
+def load_recent_marcap() -> pd.DataFrame:
+    """작년·올해 marcap(전 종목 일별 시세·시총). 학습용 캐시를 같이 쓰고, 빠진 거래일은 Open API로 덧붙인다."""
+    from train_model import ensure_marcap_files, MARCAP_DIR
     year = datetime.datetime.now().year
     ensure_marcap_files([year - 1, year])
-    cols = ["Date", "Code", "Marcap", "ChangesRatio"]
-    marcap = pd.concat([pd.read_parquet(f"{MARCAP_DIR}/marcap-{y}.parquet", columns=cols)
-                        for y in (year - 1, year)], ignore_index=True)
+    cols = ["Date", "Code", "Open", "High", "Low", "Close", "Volume", "Marcap", "ChangesRatio"]
+    return pd.concat([pd.read_parquet(f"{MARCAP_DIR}/marcap-{y}.parquet", columns=cols)
+                      for y in (year - 1, year)], ignore_index=True)
+
+
+def update_issuance(tickers, marcap):
     values = compute_issuance(marcap, set(tickers))
     update_issuance_rows(values)
     logger.info(f"순발행 갱신: {len(values)}/{len(tickers)} 종목 (marcap 기준일 {marcap['Date'].max():%Y-%m-%d})")
+
+
+BACKFILL_DAYS = 365  # 새로 상위 100에 든 종목은 지난 1년치 시세를 한 번 채운다
+
+
+def backfill_rows(marcap: pd.DataFrame, tickers, existing: set, since: datetime.date) -> list:
+    """marcap에서 tickers의 since 이후 행 중 DB에 없는 (종목, 날짜)만 price_history 행으로 만든다.
+    값은 Open API 시세와 같은 KRX 원본(수정주가 아님)이라 이어 붙여도 기준이 같다."""
+    m = marcap[marcap["Code"].isin(tickers) & (marcap["Date"] >= pd.Timestamp(since))]
+    m = m.dropna(subset=["Open", "High", "Low", "Close", "Volume"])
+    m = m[m["Close"] > 0]   # 거래정지일
+    return [{"ticker": r.Code, "date": r.Date.date().isoformat(), "open": int(r.Open), "high": int(r.High),
+             "low": int(r.Low), "close": int(r.Close), "volume": int(r.Volume)}
+            for r in m.itertuples() if (r.Code, r.Date.date()) not in existing]
+
+
+def backfill_new_tickers(tickers, marcap):
+    """상위 100에는 들어온 날부터만 시세가 쌓여, 새로 든 종목은 이동평균처럼 과거가 필요한 지표가 몇 주 비었다.
+    지난 1년치 중 빠진 날을 이미 받아 둔 marcap에서 채운다 (API 호출 없음). 이미 다 있으면 아무것도 안 한다."""
+    since = datetime.date.today() - datetime.timedelta(days=BACKFILL_DAYS)
+    rows = backfill_rows(marcap, set(tickers), price_dates_since(tickers, since), since)
+    insert_price_rows(rows)
+    if rows:
+        logger.info(f"새 종목 과거 시세 채움: {len({r['ticker'] for r in rows})}종목 {len(rows)}행 ({since} 이후 빠진 날)")
 
 
 DART_LOOKBACK_DAYS = 60  # 달력일. 태그 창 20거래일을 넉넉히 덮는다
@@ -295,16 +323,24 @@ def run():
         top_stocks = get_top_n_stocks(day_rows=fetched[max(fetched)] if fetched else None)
         total = len(top_stocks)
         tickers = {s["ticker"] for s in top_stocks}
-        # ponytail: 새로 들어온 종목도 그날부터만 쌓인다 (과거 5년치는 날짜별 호출이라 안 받음). 분석에 이력이 필요하면 따로 채운다
+        # 새로 들어온 종목의 과거 1년치는 아래 backfill_new_tickers가 marcap에서 채운다
         for d, rows in sorted(fetched.items()):
             insert_price_rows([{**r, "date": d.isoformat()} for r in rows if r["ticker"] in tickers])
         processed = len(tickers & {r["ticker"] for r in fetched[max(fetched)]}) if fetched else 0
         logger.info(f"시세 저장: {', '.join(map(str, sorted(fetched))) or '새 날짜 없음'}")
 
+        marcap = None
         try:
-            update_issuance([s["ticker"] for s in top_stocks])
+            marcap = load_recent_marcap()
+            update_issuance([s["ticker"] for s in top_stocks], marcap)
         except Exception as e:
             logger.error(f"순발행 갱신 실패 (종목 시세는 정상 수집됨, 이전 값 유지): {e}")
+
+        if marcap is not None:
+            try:
+                backfill_new_tickers([s["ticker"] for s in top_stocks], marcap)
+            except Exception:
+                logger.exception("새 종목 과거 시세 채우기 실패 (오늘 시세는 정상 수집됨, 다음 실행에서 다시)")
 
         try:
             fetch_market_indicators()

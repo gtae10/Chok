@@ -49,7 +49,7 @@ def main():
     prev = pd.Series(days[np.maximum(days.searchsorted(r.d) - 1, 0)], index=r.index)
     r = r[~(r.price_date < prev) & r.d.isin(days) & ~r.ticker.isin(split)]  # 시세 밀림(D37)·휴일·분할 제외
     r = r.assign(g=r.g.replace("STRONG_BUY", "BUY"))
-    print("분할 의심으로 제외:", list(split))
+    print(f"분할 의심으로 제외: {len(split)}/{close.shape[1]}종목", list(split))
 
     for h in (5, 20):
         m = r.merge(forward(close, h), on=["d", "ticker"])

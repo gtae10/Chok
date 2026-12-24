@@ -7,7 +7,7 @@ import pandas as pd
 
 import experiment_dart_events
 import krx_openapi
-from collect import KST, compute_issuance, confirmed_until, price_days, tag_event, update_dart_events
+from collect import KST, backfill_rows, compute_issuance, confirmed_until, price_days, tag_event, update_dart_events
 
 
 def frame(code, marcap):
@@ -56,6 +56,14 @@ if __name__ == "__main__":
     assert abs(got["A"] - np.log(1.1)) < 1e-9, got
     assert abs(got["B"]) < 1e-9, got
     assert "C" not in got, got
+
+    # 새 종목 과거 시세: since 이후 · 대상 종목 · DB에 없는 날만, 결측·거래정지(종가 0) 행은 뺀다
+    mc = pd.DataFrame({"Date": pd.to_datetime(["2026-01-02", "2026-06-01", "2026-06-02", "2026-06-03", "2026-06-01"]),
+                       "Code": ["N", "N", "N", "N", "X"], "Open": [1, 10, 11, np.nan, 5], "High": [1, 12, 12, 1, 5],
+                       "Low": [1, 9, 10, 1, 5], "Close": [1, 11, 0, 1, 5], "Volume": [1, 100, 0, 1, 5]})
+    got = backfill_rows(mc, {"N"}, existing=set(), since=d(2026, 3, 1))
+    assert got == [{"ticker": "N", "date": "2026-06-01", "open": 10, "high": 12, "low": 9, "close": 11, "volume": 100}], got
+    assert backfill_rows(mc, {"N"}, existing={("N", d(2026, 6, 1))}, since=d(2026, 3, 1)) == []
 
     # 확정 종가: 16시 전 수집이면 오늘 행 제외, 16시 이후면 포함. UTC 시각이 들어와도 한국 시각으로 판단
     at = lambda h, m=0: datetime.datetime(2026, 9, 30, h, m, tzinfo=KST)

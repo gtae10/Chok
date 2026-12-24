@@ -287,14 +287,14 @@ class SentimentAnalysisServiceTest {
     }
 
     @Test
-    @DisplayName("배치 응답에 일부 index가 누락되면 해당 헤드라인만 중립 처리한다")
+    @DisplayName("배치 응답에 일부 index가 누락되면 다시 물어도 누락된 헤드라인만 중립 처리한다")
     void analyzeBatch_defaults_missing_index_to_neutral() {
         when(openAiProvider.isConfigured()).thenReturn(true);
         when(openAiProvider.chat(anyString(), anyString(), anyInt())).thenReturn("""
                 {"results": [
                     {"index": 1, "score": 0.6, "label": "POSITIVE", "summary": "대형 계약"}
                 ]}
-                """);
+                """, "{\"results\": []}");
 
         List<SentimentResult> results = service().analyzeBatch("삼성전자", List.of(
                 article("헤드라인1"), article("헤드라인2")));
@@ -303,6 +303,43 @@ class SentimentAnalysisServiceTest {
         assertThat(results.get(0).getScore()).isEqualTo(0.6);
         assertThat(results.get(1).getLabel()).isEqualTo("NEUTRAL");
         assertThat(results.get(1).getScore()).isEqualTo(0.0);
+    }
+
+    @Test
+    @DisplayName("누락·점수 형식 오류인 건만 한 번 다시 물어 채운다")
+    void analyzeBatch_retries_only_malformed_items_once() {
+        when(openAiProvider.isConfigured()).thenReturn(true);
+        when(openAiProvider.chat(anyString(), anyString(), anyInt())).thenReturn("""
+                {"results": [
+                    {"index": 1, "score": 0.6, "summary": "대형 계약"},
+                    {"index": 2, "score": "높음", "summary": "점수 대신 글자"},
+                    {"index": -1, "score": 0.2, "summary": "잘못된 번호"}
+                ]}
+                """, """
+                {"results": [
+                    {"index": 1, "score": -0.5, "summary": "다시 물은 2번"},
+                    {"index": 2, "score": 0.4, "summary": "다시 물은 3번"}
+                ]}
+                """);
+
+        List<SentimentResult> results = service().analyzeBatch("삼성전자", List.of(
+                article("헤드라인1"), article("헤드라인2"), article("헤드라인3")));
+
+        assertThat(results).extracting(SentimentResult::getScore).containsExactly(0.6, -0.5, 0.4);
+        assertThat(results).noneMatch(SentimentResult::isFallback);
+        verify(openAiProvider, times(2)).chat(anyString(), anyString(), anyInt());
+    }
+
+    @Test
+    @DisplayName("API 오류(크레딧 소진 등)는 다시 묻지 않는다")
+    void analyzeBatch_does_not_retry_on_provider_error() {
+        when(openAiProvider.isConfigured()).thenReturn(true);
+        when(openAiProvider.chat(anyString(), anyString(), anyInt()))
+                .thenThrow(new RuntimeException("insufficient_quota"));
+
+        service().analyzeBatch("삼성전자", List.of(article("헤드라인1"), article("헤드라인2")));
+
+        verify(openAiProvider, times(1)).chat(anyString(), anyString(), anyInt());
     }
 
     @Test
@@ -374,8 +411,9 @@ class SentimentAnalysisServiceTest {
                 article("헤드라인4"), article("헤드라인5")));
 
         ArgumentCaptor<Integer> maxTokens = ArgumentCaptor.forClass(Integer.class);
-        verify(openAiProvider).chat(anyString(), anyString(), maxTokens.capture());
-        assertThat(maxTokens.getValue()).isEqualTo(1200); // 200 + 5*200
+        // 빈 응답이라 5건 모두 누락 → 같은 5건을 한 번 다시 묻는다
+        verify(openAiProvider, times(2)).chat(anyString(), anyString(), maxTokens.capture());
+        assertThat(maxTokens.getAllValues()).containsExactly(1200, 1200); // 200 + 5*200
     }
 
     @Test
@@ -408,8 +446,8 @@ class SentimentAnalysisServiceTest {
         service().analyzeBatch("삼성전자", manyArticles);
 
         ArgumentCaptor<Integer> maxTokens = ArgumentCaptor.forClass(Integer.class);
-        // 50건은 20건씩 나눠 3번 호출된다
-        verify(openAiProvider, times(3)).chat(anyString(), anyString(), maxTokens.capture());
+        // 50건은 20건씩 나눠 3번 호출되고, 빈 응답이라 묶음마다 한 번씩 다시 묻는다
+        verify(openAiProvider, times(6)).chat(anyString(), anyString(), maxTokens.capture());
         assertThat(maxTokens.getAllValues()).allMatch(t -> t <= 4500);
     }
 }
