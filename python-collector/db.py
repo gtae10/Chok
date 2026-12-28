@@ -112,8 +112,10 @@ def upsert_market_indicator_rows(rows):
             """INSERT INTO market_indicators (trade_date, kospi_close, kosdaq_close, usd_krw_close)
                VALUES (%(date)s, %(kospi_close)s, %(kosdaq_close)s, %(usd_krw_close)s)
                ON DUPLICATE KEY UPDATE
-                 kospi_close=VALUES(kospi_close), kosdaq_close=VALUES(kosdaq_close),
-                 usd_krw_close=VALUES(usd_krw_close)""",
+                 kospi_close=COALESCE(VALUES(kospi_close), kospi_close),
+                 kosdaq_close=COALESCE(VALUES(kosdaq_close), kosdaq_close),
+                 usd_krw_close=COALESCE(VALUES(usd_krw_close), usd_krw_close)""",
+            # COALESCE: 한 지표 조회가 실패하면 None이 오는데, 그대로 덮으면 5년치가 NULL이 된다 (2026-12 노트북 DB에서 실제로 1,359행)
             rows
         )
         cur.close()

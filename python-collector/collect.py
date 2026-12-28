@@ -70,9 +70,11 @@ def fetch_open_api_days(days):
 # 종목별이 아닌, 그날 전체 시장에 공통으로 적용되는 거시 지표.
 # FDR로 안정적으로 얻을 수 있는 것만 채택 (PER/PBR/배당수익률은 FDR 미제공, pykrx는
 # KRX_ID/KRX_PW 로그인 필요, 네이버 시세 페이지는 Next.js 리뉴얼로 정적 스크래핑 불가해 제외).
+# 지수는 Yahoo로 받는다 - FDR 0.9.211부터 'KS11'·'KQ11'을 KRX 웹(KrxIndexReader)으로 보내서 krx_guard(D36)에 막힌다.
+# Yahoo 값은 기존 저장분과 5년(1,249일) 동안 같다 (2026-12-28 확인). 출처 접두어를 꼭 붙인다.
 MARKET_INDEX_SYMBOLS = {
-    "kospi_close": "KS11",
-    "kosdaq_close": "KQ11",
+    "kospi_close": "YAHOO:^KS11",
+    "kosdaq_close": "YAHOO:^KQ11",
     "usd_krw_close": "USD/KRW",
 }
 

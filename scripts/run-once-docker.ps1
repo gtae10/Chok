@@ -21,6 +21,12 @@ try {
     }
     # cmd로 붙인다 - PowerShell 5.1의 >> 는 UTF-16으로 써서 로그 인코딩이 섞인다
     cmd /c "docker compose --profile local-db up -d --build >> ""$log"" 2>&1"   # 코드가 바뀌었으면 다시 빌드, 웹도 새 이미지로
+    if ($LASTEXITCODE -ne 0) {
+        # 재부팅 뒤엔 빌드 캐시가 비어 PyPI·Maven 일시 끊김(429 등)으로 첫 빌드가 실패하곤 한다 - 1분 뒤 한 번만 다시
+        Write-Log "compose up 실패 ($LASTEXITCODE) - 60초 뒤 다시 시도"
+        Start-Sleep 60
+        cmd /c "docker compose --profile local-db up -d --build >> ""$log"" 2>&1"
+    }
     if ($LASTEXITCODE -ne 0) { throw "compose up 실패 ($LASTEXITCODE) - Docker Desktop이 떠 있는지 확인" }
     cmd /c "docker compose --profile local-db run --rm --no-deps app --run-once >> ""$log"" 2>&1"
     $code = $LASTEXITCODE
