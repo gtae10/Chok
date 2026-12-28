@@ -80,4 +80,10 @@ if __name__ == "__main__":
     assert [s["ticker"] for s in collect.get_top_n_stocks(2)] == ["005930"]
     rows = [{"ticker": t, "name": t, "market": "KOSDAQ", "market_cap": c} for t, c in (("A", 5), ("B", 9), ("C", 7))]
     assert [s["ticker"] for s in collect.get_top_n_stocks(2, rows)] == ["B", "C"]
+
+    # 거시 지표는 KRX 웹으로 가지 않는다 (FDR이 접두어 없는 KS11·KQ11을 KrxIndexReader로 보냄 - D36)
+    # 출처 접두어(KRX 외)를 붙이거나 환율(USD/KRW)만 허용한다 - FDR 버전마다 기본 출처가 바뀐다
+    for sym in collect.MARKET_INDEX_SYMBOLS.values():
+        src = sym.split(":")[0] if ":" in sym else None
+        assert (src and not src.startswith("KRX")) or (src is None and "/" in sym), sym
     print("collect self-check passed")
