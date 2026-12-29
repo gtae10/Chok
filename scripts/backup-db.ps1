@@ -9,7 +9,8 @@ $ErrorActionPreference = 'Continue'   # docker stderr를 오류로 보지 않게
 $root = Split-Path -Parent $PSScriptRoot
 $dir = Join-Path $root 'backup'
 New-Item -ItemType Directory -Force $dir | Out-Null
-$name = 'chok-' + (Get-Date -Format 'yyyyMMdd-HHmm') + '.sql.gz'
+# PC 이름을 붙인다 - run-once-docker가 backup 브랜치 덤프가 다른 PC 것인지 가린다 (날짜가 앞이라 이름순 = 시간순)
+$name = 'chok-' + (Get-Date -Format 'yyyyMMdd-HHmm') + "-$($env:COMPUTERNAME.ToLower()).sql.gz"
 
 docker exec chok-mysql sh -c 'mysqldump -uroot -p"$MYSQL_ROOT_PASSWORD" --single-transaction --no-tablespaces --set-gtid-purged=OFF --default-character-set=utf8mb4 --routines --triggers chok 2>/tmp/dump.err | gzip > /tmp/chok.sql.gz && test -s /tmp/chok.sql.gz && ! grep -qi error /tmp/dump.err'
 if ($LASTEXITCODE -ne 0) { throw "mysqldump 실패 ($LASTEXITCODE) - docker exec chok-mysql cat /tmp/dump.err 로 확인" }
