@@ -28,6 +28,30 @@ try {
         cmd /c "docker compose --profile local-db up -d --build >> ""$log"" 2>&1"
     }
     if ($LASTEXITCODE -ne 0) { throw "compose up 실패 ($LASTEXITCODE) - Docker Desktop이 떠 있는지 확인" }
+
+    # 켜져 있는 PC가 수집한다 (데스크톱·노트북 공통). docker-backup backup 브랜치의 다른 PC 덤프를 먼저 합치고,
+    # 그 덤프가 2시간 안에 올라왔으면 이번 회차는 그 PC가 이미 돌았으니 건너뛴다.
+    # ponytail: 두 PC가 같은 시각에 켜져 있으면 둘 다 돌 수 있다 - 기록은 자연 키로 합쳐져 중복되지 않는다
+    $skip = $false
+    $priv = Join-Path (Split-Path -Parent $root) 'docker-backup'
+    if (Test-Path (Join-Path $priv '.git')) {
+        cmd /c "git -C ""$priv"" fetch -q origin backup 2>nul"
+        $remote = git -C $priv ls-tree --name-only origin/backup chok/ | Select-Object -First 1
+        $me = "-$($env:COMPUTERNAME.ToLower()).sql.gz"
+        if ($remote -and -not $remote.EndsWith($me)) {
+            $file = Join-Path $root ('backup\' + (Split-Path -Leaf $remote))
+            if (-not (Test-Path $file)) {
+                $tarFile = Join-Path $env:TEMP 'chok-sync.tar'
+                cmd /c "git -C ""$priv"" archive -o ""$tarFile"" origin/backup chok && ""$env:SystemRoot\System32\tar.exe"" -xf ""$tarFile"" --strip-components=1 -C ""$root\backup"""
+                if ($LASTEXITCODE -ne 0) { throw "다른 PC 덤프를 받지 못함 - 합치지 않고 수집하면 기록이 갈라진다" }
+                & (Join-Path $PSScriptRoot 'merge-backup.ps1') $file | ForEach-Object { Write-Log $_ }
+            }
+            $age = ((Get-Date) - [DateTimeOffset]::FromUnixTimeSeconds([long](git -C $priv log -1 --format=%ct origin/backup -- chok)).LocalDateTime).TotalHours
+            if ($age -lt 2) { $skip = $true; Write-Log "다른 PC가 $([math]::Round($age, 1))시간 전에 수집함 ($remote) - 이번 회차 건너뜀" }
+        }
+    } else { Write-Log "경고: $priv 없음 - 다른 PC 기록을 합치지 않고 수집" }
+    if ($skip) { Write-Log '=== 끝 (종료 코드 0, 건너뜀) ==='; exit 0 }
+
     cmd /c "docker compose --profile local-db run --rm --no-deps app --run-once >> ""$log"" 2>&1"
     $code = $LASTEXITCODE
     Write-Log "수집·분석 종료 코드 $code"
