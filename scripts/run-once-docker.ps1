@@ -46,7 +46,10 @@ try {
                 if ($LASTEXITCODE -ne 0) { throw "다른 PC 덤프를 받지 못함 - 합치지 않고 수집하면 기록이 갈라진다" }
                 & (Join-Path $PSScriptRoot 'merge-backup.ps1') $file | ForEach-Object { Write-Log $_ }
             }
-            $age = ((Get-Date) - [DateTimeOffset]::FromUnixTimeSeconds([long](git -C $priv log -1 --format=%ct origin/backup -- chok)).LocalDateTime).TotalHours
+            # 수집 시각은 덤프 이름(chok-yyyyMMdd-HHmm-pc)에서 읽는다 - backup 커밋은 세 프로젝트가 같이 써서
+            # 다른 프로젝트 백업이 올라가도 커밋 시각이 바뀐다. 이름을 못 읽으면 건너뛰지 않는다
+            $age = 99
+            if ($remote -match 'chok-(\d{8}-\d{4})') { $age = ((Get-Date) - [datetime]::ParseExact($Matches[1], 'yyyyMMdd-HHmm', $null)).TotalHours }
             if ($age -lt 2) { $skip = $true; Write-Log "다른 PC가 $([math]::Round($age, 1))시간 전에 수집함 ($remote) - 이번 회차 건너뜀" }
         }
     } else { Write-Log "경고: $priv 없음 - 다른 PC 기록을 합치지 않고 수집" }
